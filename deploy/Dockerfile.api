@@ -1,0 +1,15 @@
+# Orchestrator API image.
+FROM golang:1.27-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY pkg ./pkg
+COPY api ./api
+RUN CGO_ENABLED=0 go build -o /out/api ./api
+
+FROM alpine:3.20
+RUN adduser -D -u 10001 harmony
+USER harmony
+COPY --from=build /out/api /usr/local/bin/api
+EXPOSE 8080
+ENTRYPOINT ["api"]

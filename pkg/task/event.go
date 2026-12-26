@@ -1,0 +1,40 @@
+package task
+
+import "time"
+
+// EventType enumerates the events workers publish about the team and tasks.
+type EventType string
+
+const (
+	EventRegistered EventType = "registered"
+	EventHeartbeat  EventType = "heartbeat"
+	EventStarted    EventType = "started"
+	EventProgress   EventType = "progress"
+	EventCompleted  EventType = "completed"
+	EventFailed     EventType = "failed"
+	EventRejected   EventType = "rejected"
+)
+
+// WorkerInfo describes a machine on the team.
+type WorkerInfo struct {
+	Name         string       `json:"name"`
+	OS           string       `json:"os"`
+	Arch         string       `json:"arch"`
+	Capabilities []Capability `json:"capabilities"`
+	Busy         bool         `json:"busy"`
+}
+
+// Event is a message a worker sends back to the orchestrator. Every event
+// carries the worker name; task-related events also carry the task ID for
+// correlation.
+type Event struct {
+	Type       EventType    `json:"type"`
+	TaskID     string       `json:"task_id,omitempty"`
+	Worker     string       `json:"worker"`
+	Status     Status       `json:"status,omitempty"`
+	Message    string       `json:"message,omitempty"`
+	Missing    []Capability `json:"missing,omitempty"`
+	Result     *Result      `json:"result,omitempty"`
+	WorkerInfo *WorkerInfo  `json:"worker_info,omitempty"`
+	At         time.Time    `json:"at"`
+}

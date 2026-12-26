@@ -1,0 +1,33 @@
+{
+  "realm": "harmony",
+  "enabled": true,
+  "roles": {
+    "realm": [
+      { "name": "admin", "description": "Full access across clients" },
+      { "name": "member", "description": "Works on assigned clients' boards" },
+      { "name": "worker", "description": "Machine identity for a worker" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "harmony-web",
+      "name": "Harmony Web UI",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:5173/*"],
+      "webOrigins": ["http://localhost:5173"],
+      "attributes": { "pkce.code.challenge.method": "S256" }
+    },
+    {
+      "clientId": "harmony-worker",
+      "name": "Harmony Worker",
+      "enabled": true,
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "secret": "harmony-worker-secret"
+    }
+  ]
+}
