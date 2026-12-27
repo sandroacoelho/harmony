@@ -3,12 +3,14 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/sandroacoelho/harmony/api/internal/auth"
 	"github.com/sandroacoelho/harmony/api/internal/httpapi"
 	"github.com/sandroacoelho/harmony/api/internal/store"
 	"github.com/sandroacoelho/harmony/pkg/mq"
@@ -44,7 +46,13 @@ func main() {
 		}
 	}()
 
-	srv := httpapi.New(st, broker, hub, corsOrigins)
+	var verifier httpapi.TokenVerifier
+	if issuer := env("HARMONY_OIDC_ISSUER", ""); issuer != "" {
+		verifier = mustVerifier(issuer, env("HARMONY_OIDC_DISCOVERY_URL", ""))
+		log.Printf("OIDC auth enabled (issuer=%s)", issuer)
+	}
+
+	srv := httpapi.New(st, broker, hub, corsOrigins, verifier)
 	log.Printf("orchestrator API listening on %s", addr)
 	if err := http.ListenAndServe(addr, srv.Routes()); err != nil {
 		log.Fatal(err)
@@ -62,6 +70,21 @@ func mustConnect(url string) *mq.Broker {
 		time.Sleep(2 * time.Second)
 	}
 	log.Fatal("could not connect to broker")
+	return nil
+}
+
+// mustVerifier builds the OIDC verifier, retrying so the API can start before
+// Keycloak is ready.
+func mustVerifier(issuer, discovery string) httpapi.TokenVerifier {
+	for i := 0; i < 30; i++ {
+		v, err := auth.New(context.Background(), issuer, discovery)
+		if err == nil {
+			return v
+		}
+		log.Printf("waiting for OIDC issuer (attempt %d): %v", i+1, err)
+		time.Sleep(2 * time.Second)
+	}
+	log.Fatal("could not initialize OIDC verifier")
 	return nil
 }
 

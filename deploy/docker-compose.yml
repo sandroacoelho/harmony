@@ -24,6 +24,11 @@ services:
       HARMONY_AMQP_URL: amqp://harmony:harmony@rabbitmq:5672/
       HARMONY_API_ADDR: ":8080"
       HARMONY_CORS_ORIGINS: http://localhost:5173
+      # When set, the API validates an OIDC bearer token on /api and /ws.
+      # ISSUER is the token's iss claim; DISCOVERY_URL is where the API fetches
+      # the realm's keys from (reachable in-cluster). Empty = auth disabled.
+      HARMONY_OIDC_ISSUER: "${HARMONY_OIDC_ISSUER:-}"
+      HARMONY_OIDC_DISCOVERY_URL: "${HARMONY_OIDC_DISCOVERY_URL:-}"
     ports:
       - "8080:8080"
     depends_on:
@@ -45,6 +50,13 @@ services:
       HARMONY_OPENBAO_ADDR: http://openbao:8200
       HARMONY_OPENBAO_TOKEN: harmony
       HARMONY_OPENBAO_KV_MOUNT: secret
+      # Auth method the worker uses against OpenBao: "token" (dev) or "jwt"
+      # (presents a Keycloak service-account token to OpenBao's JWT auth).
+      HARMONY_OPENBAO_AUTH: "${HARMONY_OPENBAO_AUTH:-token}"
+      HARMONY_OPENBAO_JWT_ROLE: harmony-worker
+      HARMONY_OIDC_TOKEN_URL: http://keycloak:8081/realms/harmony/protocol/openid-connect/token
+      HARMONY_OIDC_CLIENT_ID: harmony-worker
+      HARMONY_OIDC_CLIENT_SECRET: harmony-worker-secret
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -55,6 +67,9 @@ services:
       dockerfile: deploy/Dockerfile.web
     environment:
       VITE_API_URL: http://localhost:8080
+      # When set, the UI requires OIDC login against this realm. Empty = no login.
+      VITE_OIDC_AUTHORITY: "${VITE_OIDC_AUTHORITY:-}"
+      VITE_OIDC_CLIENT_ID: harmony-web
     ports:
       - "5173:5173"
     depends_on:
@@ -80,6 +95,13 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # Fix the frontend URL so every token's issuer is stable
+      # (http://localhost:8081/realms/harmony), regardless of whether the token
+      # is requested by the browser or by an in-cluster service. In-cluster
+      # services fetch JWKS from http://keycloak:8081 directly, so they never
+      # need to resolve localhost.
+      KC_HOSTNAME: http://localhost:8081
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
     ports:
       - "8081:8081"
     volumes:

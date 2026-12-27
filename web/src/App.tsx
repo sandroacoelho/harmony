@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { User } from 'oidc-client-ts'
+import { authEnabled, currentUserName, initAuth, logout } from './auth'
 import { connectEvents, createTask, listTasks, listWorkers } from './api'
 import type { Capability, Harness, Status, Task, WorkerInfo } from './types'
 
@@ -33,18 +35,36 @@ function parseCapabilities(input: string): Capability[] {
 }
 
 export default function App() {
+  const [ready, setReady] = useState(!authEnabled)
+  const [user, setUser] = useState<User | null>(null)
   const [tasks, setTasks] = useState<Record<string, Task>>({})
   const [workers, setWorkers] = useState<WorkerInfo[]>([])
   const [mode, setMode] = useState<BoardMode>('kanban')
   const [connected, setConnected] = useState(false)
 
   useEffect(() => {
+    if (!authEnabled) return
+    initAuth()
+      .then((u) => {
+        if (u) {
+          setUser(u)
+          setReady(true)
+        }
+      })
+      .catch((e) => console.error('auth', e))
+  }, [])
+
+  useEffect(() => {
+    if (!ready) return
+    let ws: WebSocket | null = null
+    let closed = false
+
     listTasks()
       .then((ts) => setTasks(Object.fromEntries(ts.map((t) => [t.id, t]))))
       .catch(() => undefined)
     listWorkers().then(setWorkers).catch(() => undefined)
 
-    const ws = connectEvents((msg) => {
+    connectEvents((msg) => {
       if (msg.kind === 'snapshot') {
         setTasks(Object.fromEntries(msg.payload.tasks.map((t) => [t.id, t])))
         setWorkers(msg.payload.workers)
@@ -54,10 +74,22 @@ export default function App() {
         setWorkers(msg.payload)
       }
     })
-    ws.onopen = () => setConnected(true)
-    ws.onclose = () => setConnected(false)
-    return () => ws.close()
-  }, [])
+      .then((sock) => {
+        if (closed) {
+          sock.close()
+          return
+        }
+        ws = sock
+        ws.onopen = () => setConnected(true)
+        ws.onclose = () => setConnected(false)
+      })
+      .catch((e) => console.error('ws', e))
+
+    return () => {
+      closed = true
+      if (ws) ws.close()
+    }
+  }, [ready])
 
   const columns = useMemo(
     () => COLUMNS.filter((c) => mode === 'scrum' || !c.scrumOnly),
@@ -74,6 +106,10 @@ export default function App() {
     return groups
   }, [tasks, columns])
 
+  if (!ready) {
+    return <div className="loading">Signing in…</div>
+  }
+
   return (
     <div className="app">
       <header className="topbar">
@@ -89,6 +125,12 @@ export default function App() {
             Scrum
           </button>
         </div>
+        {authEnabled && (
+          <div className="session">
+            <span className="muted">{currentUserName(user)}</span>
+            <button onClick={() => logout()}>Sign out</button>
+          </div>
+        )}
       </header>
 
       <div className="layout">
@@ -145,9 +187,7 @@ function TaskCard({ task }: { task: Task }) {
       </div>
       <div className="repo">{task.target_repository}</div>
       {task.assigned_worker && <div className="muted">→ {task.assigned_worker}</div>}
-      {task.rejection_count > 0 && (
-        <div className="reject">rejected ×{task.rejection_count}</div>
-      )}
+      {task.rejection_count > 0 && <div className="reject">rejected ×{task.rejection_count}</div>}
       {task.result?.branch && <div className="branch">{task.result.branch}</div>}
     </article>
   )

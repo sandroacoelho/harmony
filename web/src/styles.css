@@ -104,3 +104,8 @@ body {
 .dot.on { background: var(--green); }
 .dot.off { background: var(--muted); }
 .dot.busy { background: var(--amber); }
+
+.session { display: flex; align-items: center; gap: 10px; }
+.session button { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+.session button:hover { border-color: var(--border-strong, #3a4150); }
+.loading { display: flex; align-items: center; justify-content: center; height: 100vh; color: var(--muted); font-size: 15px; }

@@ -68,11 +68,18 @@ func newVault() *vault.Client {
 	if env("HARMONY_OPENBAO_ENABLED", "false") != "true" {
 		return nil
 	}
-	addr := env("HARMONY_OPENBAO_ADDR", "http://localhost:8200")
-	token := env("HARMONY_OPENBAO_TOKEN", "")
-	mount := env("HARMONY_OPENBAO_KV_MOUNT", "secret")
-	log.Printf("OpenBao integration enabled (addr=%s mount=%s)", addr, mount)
-	return vault.New(addr, token, mount)
+	cfg := vault.Config{
+		Addr:         env("HARMONY_OPENBAO_ADDR", "http://localhost:8200"),
+		Mount:        env("HARMONY_OPENBAO_KV_MOUNT", "secret"),
+		Mode:         env("HARMONY_OPENBAO_AUTH", "token"),
+		Token:        env("HARMONY_OPENBAO_TOKEN", ""),
+		TokenURL:     env("HARMONY_OIDC_TOKEN_URL", ""),
+		ClientID:     env("HARMONY_OIDC_CLIENT_ID", ""),
+		ClientSecret: env("HARMONY_OIDC_CLIENT_SECRET", ""),
+		Role:         env("HARMONY_OPENBAO_JWT_ROLE", "harmony-worker"),
+	}
+	log.Printf("OpenBao integration enabled (addr=%s mount=%s auth=%s)", cfg.Addr, cfg.Mount, cfg.Mode)
+	return vault.New(cfg)
 }
 
 // handle validates capabilities, then either rejects/requeues the task or runs

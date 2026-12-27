@@ -1,16 +1,23 @@
+import { authEnabled, getAccessToken } from './auth'
 import type { CreateTaskInput, Task, WorkerInfo } from './types'
 
 const API_URL: string =
   (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:8080'
 
+async function authHeaders(): Promise<Record<string, string>> {
+  if (!authEnabled) return {}
+  const token = await getAccessToken()
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
 export async function listTasks(): Promise<Task[]> {
-  const res = await fetch(`${API_URL}/api/tasks`)
+  const res = await fetch(`${API_URL}/api/tasks`, { headers: await authHeaders() })
   if (!res.ok) throw new Error(`listTasks: ${res.status}`)
   return res.json()
 }
 
 export async function listWorkers(): Promise<WorkerInfo[]> {
-  const res = await fetch(`${API_URL}/api/workers`)
+  const res = await fetch(`${API_URL}/api/workers`, { headers: await authHeaders() })
   if (!res.ok) throw new Error(`listWorkers: ${res.status}`)
   return res.json()
 }
@@ -18,7 +25,7 @@ export async function listWorkers(): Promise<WorkerInfo[]> {
 export async function createTask(input: CreateTaskInput): Promise<Task> {
   const res = await fetch(`${API_URL}/api/tasks`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
     body: JSON.stringify(input),
   })
   if (!res.ok) {
@@ -33,8 +40,14 @@ export type WSMessage =
   | { kind: 'task'; payload: Task }
   | { kind: 'workers'; payload: WorkerInfo[] }
 
-export function connectEvents(onMessage: (msg: WSMessage) => void): WebSocket {
-  const wsURL = API_URL.replace(/^http/, 'ws') + '/ws'
+// connectEvents opens the WebSocket. The token travels as a query parameter
+// because a browser WebSocket cannot set the Authorization header.
+export async function connectEvents(onMessage: (msg: WSMessage) => void): Promise<WebSocket> {
+  let wsURL = API_URL.replace(/^http/, 'ws') + '/ws'
+  if (authEnabled) {
+    const token = await getAccessToken()
+    if (token) wsURL += `?access_token=${encodeURIComponent(token)}`
+  }
   const ws = new WebSocket(wsURL)
   ws.onmessage = (ev) => {
     try {

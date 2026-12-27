@@ -67,22 +67,30 @@ func (h *Hub) Broadcast(kind string, payload any) {
 	}
 }
 
+// TokenVerifier validates an OIDC bearer token and returns its subject. A nil
+// verifier means authentication is disabled.
+type TokenVerifier interface {
+	Verify(ctx context.Context, raw string) (string, error)
+}
+
 // Server wires the store, publisher and hub into HTTP handlers.
 type Server struct {
 	store    Store
 	pub      Publisher
 	hub      *Hub
 	cors     []string
+	verifier TokenVerifier
 	upgrader websocket.Upgrader
 }
 
-// New builds a Server.
-func New(store Store, pub Publisher, hub *Hub, corsOrigins []string) *Server {
+// New builds a Server. verifier may be nil to leave endpoints unauthenticated.
+func New(store Store, pub Publisher, hub *Hub, corsOrigins []string, verifier TokenVerifier) *Server {
 	return &Server{
 		store:    store,
 		pub:      pub,
 		hub:      hub,
 		cors:     trimCORS(corsOrigins),
+		verifier: verifier,
 		upgrader: websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }},
 	}
 }
@@ -93,10 +101,10 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("ok"))
 	})
-	mux.HandleFunc("GET /api/tasks", s.listTasks)
-	mux.HandleFunc("POST /api/tasks", s.createTask)
-	mux.HandleFunc("GET /api/workers", s.listWorkers)
-	mux.HandleFunc("GET /ws", s.handleWS)
+	mux.HandleFunc("GET /api/tasks", s.protect(s.listTasks))
+	mux.HandleFunc("POST /api/tasks", s.protect(s.createTask))
+	mux.HandleFunc("GET /api/workers", s.protect(s.listWorkers))
+	mux.HandleFunc("GET /ws", s.protect(s.handleWS))
 	return s.withCORS(mux)
 }
 
@@ -221,6 +229,35 @@ func (s *Server) withCORS(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// protect wraps a handler with bearer-token verification when a verifier is
+// configured; otherwise it is a no-op (open endpoint).
+func (s *Server) protect(h http.HandlerFunc) http.HandlerFunc {
+	if s.verifier == nil {
+		return h
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		raw := bearerToken(r)
+		if raw == "" {
+			writeError(w, http.StatusUnauthorized, "missing bearer token")
+			return
+		}
+		if _, err := s.verifier.Verify(r.Context(), raw); err != nil {
+			writeError(w, http.StatusUnauthorized, "invalid token: "+err.Error())
+			return
+		}
+		h(w, r)
+	}
+}
+
+// bearerToken reads the token from the Authorization header, or from the
+// access_token query parameter (used by the WebSocket, which cannot set headers).
+func bearerToken(r *http.Request) string {
+	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
+		return strings.TrimPrefix(h, "Bearer ")
+	}
+	return r.URL.Query().Get("access_token")
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

@@ -29,5 +29,19 @@
       "standardFlowEnabled": false,
       "secret": "harmony-worker-secret"
     }
+  ],
+  "users": [
+    {
+      "username": "sandro",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Sandro",
+      "lastName": "Demo",
+      "email": "sandro@example.com",
+      "credentials": [
+        { "type": "password", "value": "harmony", "temporary": false }
+      ],
+      "realmRoles": ["member"]
+    }
   ]
 }
