@@ -27,6 +27,20 @@ docker compose up --build
 docker compose --profile full up --build
 ```
 
+## Task persistence
+
+The API keeps board state in memory by default, so tasks reset when it
+restarts. Set `HARMONY_DATABASE_URL` to persist tasks in Postgres instead; the
+`full` profile already runs the database. The API creates its schema on start
+and retries until Postgres is reachable. Workers stay in memory either way —
+they re-register on reconnect.
+
+```bash
+cd deploy
+HARMONY_DATABASE_URL=postgres://harmony:harmony@postgres:5432/harmony \
+  docker compose --profile full up -d --build
+```
+
 ## Ports
 
 | Service              | URL / port                      | Credentials             |

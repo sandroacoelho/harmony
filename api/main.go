@@ -28,7 +28,14 @@ func main() {
 		log.Fatalf("declare topology: %v", err)
 	}
 
-	st := store.NewMemory()
+	var st store.Store
+	if dsn := env("HARMONY_DATABASE_URL", ""); dsn != "" {
+		st = mustPostgres(dsn)
+		log.Printf("task store: postgres")
+	} else {
+		st = store.NewMemory()
+		log.Printf("task store: in-memory")
+	}
 	hub := httpapi.NewHub()
 
 	events, err := broker.ConsumeEvents()
@@ -70,6 +77,21 @@ func mustConnect(url string) *mq.Broker {
 		time.Sleep(2 * time.Second)
 	}
 	log.Fatal("could not connect to broker")
+	return nil
+}
+
+// mustPostgres builds the Postgres store, retrying so the API can start before
+// the database is ready.
+func mustPostgres(dsn string) store.Store {
+	for i := 0; i < 30; i++ {
+		s, err := store.NewPostgres(context.Background(), dsn)
+		if err == nil {
+			return s
+		}
+		log.Printf("waiting for postgres (attempt %d): %v", i+1, err)
+		time.Sleep(2 * time.Second)
+	}
+	log.Fatal("could not connect to postgres")
 	return nil
 }
 

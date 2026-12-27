@@ -23,7 +23,7 @@ type Publisher interface {
 
 // Store is the subset of persistence the HTTP API needs.
 type Store interface {
-	CreateTask(task.Task)
+	CreateTask(task.Task) error
 	ListTasks() []task.Task
 	ListWorkers() []task.WorkerInfo
 }
@@ -190,7 +190,10 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		UpdatedAt:            now,
 	}
 
-	s.store.CreateTask(t)
+	if err := s.store.CreateTask(t); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not persist task: "+err.Error())
+		return
+	}
 	if err := s.pub.PublishTask(r.Context(), t); err != nil {
 		writeError(w, http.StatusBadGateway, "could not publish task: "+err.Error())
 		return

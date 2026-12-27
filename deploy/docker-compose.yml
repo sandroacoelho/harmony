@@ -29,6 +29,9 @@ services:
       # the realm's keys from (reachable in-cluster). Empty = auth disabled.
       HARMONY_OIDC_ISSUER: "${HARMONY_OIDC_ISSUER:-}"
       HARMONY_OIDC_DISCOVERY_URL: "${HARMONY_OIDC_DISCOVERY_URL:-}"
+      # When set, tasks are persisted in Postgres (full profile); empty keeps the
+      # in-memory store so the core profile runs without a database.
+      HARMONY_DATABASE_URL: "${HARMONY_DATABASE_URL:-}"
     ports:
       - "8080:8080"
     depends_on:
