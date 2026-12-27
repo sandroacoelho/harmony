@@ -10,7 +10,7 @@ import (
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
-	"github.com/sandrocoelholtda/harmony/pkg/task"
+	"github.com/sandroacoelho/harmony/pkg/task"
 )
 
 const (

@@ -12,7 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
-	"github.com/sandrocoelholtda/harmony/pkg/task"
+	"github.com/sandroacoelho/harmony/pkg/task"
 )
 
 // Publisher publishes a task to the broker.

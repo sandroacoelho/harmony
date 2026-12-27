@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sandrocoelholtda/harmony/pkg/mq"
-	"github.com/sandrocoelholtda/harmony/pkg/task"
-	"github.com/sandrocoelholtda/harmony/worker/internal/runner"
+	"github.com/sandroacoelho/harmony/pkg/mq"
+	"github.com/sandroacoelho/harmony/pkg/task"
+	"github.com/sandroacoelho/harmony/worker/internal/runner"
 )
 
 func main() {

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sandrocoelholtda/harmony/pkg/task"
+	"github.com/sandroacoelho/harmony/pkg/task"
 )
 
 // MemoryStore is a concurrency-safe in-memory store of tasks and workers.

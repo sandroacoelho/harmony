@@ -1,4 +1,4 @@
-module github.com/sandrocoelholtda/harmony
+module github.com/sandroacoelho/harmony
 
 go 1.27
 

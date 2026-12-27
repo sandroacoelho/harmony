@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sandrocoelholtda/harmony/api/internal/httpapi"
-	"github.com/sandrocoelholtda/harmony/api/internal/store"
-	"github.com/sandrocoelholtda/harmony/pkg/mq"
-	"github.com/sandrocoelholtda/harmony/pkg/task"
+	"github.com/sandroacoelho/harmony/api/internal/httpapi"
+	"github.com/sandroacoelho/harmony/api/internal/store"
+	"github.com/sandroacoelho/harmony/pkg/mq"
+	"github.com/sandroacoelho/harmony/pkg/task"
 )
 
 func main() {

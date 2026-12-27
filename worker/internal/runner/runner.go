@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sandrocoelholtda/harmony/pkg/task"
+	"github.com/sandroacoelho/harmony/pkg/task"
 )
 
 // Runner executes tasks. When Simulate is true it fakes the work with progress
