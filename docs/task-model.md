@@ -99,7 +99,10 @@ clients, members only their own):
 | `POST /api/boards`   | member/admin   | Create a board with a `type`.            |
 
 The UI's board selector drives the view from the chosen board's `type`, and
-filters tasks to that board's `board_id`.
+filters tasks to that board's `board_id`. New clients and boards are streamed
+over the WebSocket (scoped per client, like tasks), so open boards update
+without a reload; the initial snapshot also carries the caller's clients and
+boards.
 
 ## Kanban vs Scrum
 

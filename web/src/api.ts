@@ -61,9 +61,11 @@ export async function createBoard(input: CreateBoardInput): Promise<Board> {
 }
 
 export type WSMessage =
-  | { kind: 'snapshot'; payload: { tasks: Task[]; workers: WorkerInfo[] } }
+  | { kind: 'snapshot'; payload: { tasks: Task[]; workers: WorkerInfo[]; boards: Board[]; clients: Client[] } }
   | { kind: 'task'; payload: Task }
   | { kind: 'workers'; payload: WorkerInfo[] }
+  | { kind: 'board'; payload: Board }
+  | { kind: 'client'; payload: Client }
 
 // connectEvents opens the WebSocket. The token travels as a query parameter
 // because a browser WebSocket cannot set the Authorization header.

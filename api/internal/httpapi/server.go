@@ -61,17 +61,27 @@ func (h *Hub) remove(c *websocket.Conn) {
 	_ = c.Close()
 }
 
-// Broadcast sends {kind, payload} to connected clients. Task updates are only
-// delivered to connections whose canSee predicate admits the task's client.
+// Broadcast sends {kind, payload} to connected clients. Client-scoped payloads
+// (task, board, client) are only delivered to connections whose canSee
+// predicate admits their client.
 func (h *Hub) Broadcast(kind string, payload any) {
 	msg, err := json.Marshal(map[string]any{"kind": kind, "payload": payload})
 	if err != nil {
 		return
 	}
 	clientID, scoped := "", false
-	if kind == "task" {
+	switch kind {
+	case "task":
 		if t, ok := payload.(task.Task); ok {
 			clientID, scoped = t.ClientID, true
+		}
+	case "board":
+		if b, ok := payload.(board.Board); ok {
+			clientID, scoped = b.ClientID, true
+		}
+	case "client":
+		if c, ok := payload.(board.Client); ok {
+			clientID, scoped = c.ID, true
 		}
 	}
 	h.mu.Lock()
@@ -273,6 +283,7 @@ func (s *Server) createClient(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not persist client: "+err.Error())
 		return
 	}
+	s.hub.Broadcast("client", c)
 	writeJSON(w, http.StatusCreated, c)
 }
 
@@ -343,6 +354,7 @@ func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not persist board: "+err.Error())
 		return
 	}
+	s.hub.Broadcast("board", b)
 	writeJSON(w, http.StatusCreated, b)
 }
 
@@ -385,18 +397,36 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	// Send a snapshot so a new client renders immediately, scoped to what the
 	// caller may see.
 	tasks := s.store.ListTasks()
+	boards := s.store.ListBoards()
+	clients := s.store.ListClients()
 	if canSee != nil {
-		visible := make([]task.Task, 0, len(tasks))
+		vt := make([]task.Task, 0, len(tasks))
 		for _, t := range tasks {
 			if canSee(t.ClientID) {
-				visible = append(visible, t)
+				vt = append(vt, t)
 			}
 		}
-		tasks = visible
+		tasks = vt
+		vb := make([]board.Board, 0, len(boards))
+		for _, b := range boards {
+			if canSee(b.ClientID) {
+				vb = append(vb, b)
+			}
+		}
+		boards = vb
+		vc := make([]board.Client, 0, len(clients))
+		for _, c := range clients {
+			if canSee(c.ID) {
+				vc = append(vc, c)
+			}
+		}
+		clients = vc
 	}
 	_ = conn.WriteJSON(map[string]any{"kind": "snapshot", "payload": map[string]any{
 		"tasks":   tasks,
 		"workers": s.store.ListWorkers(),
+		"boards":  boards,
+		"clients": clients,
 	}})
 	// Block until the client disconnects.
 	for {

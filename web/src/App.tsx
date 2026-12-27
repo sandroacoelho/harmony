@@ -20,6 +20,16 @@ function columnOf(status: Status): Status {
   return status
 }
 
+// upsertById replaces an item with the same id or appends it, keeping live
+// board/client updates idempotent.
+function upsertById<T extends { id: string }>(items: T[], item: T): T[] {
+  const idx = items.findIndex((i) => i.id === item.id)
+  if (idx === -1) return [...items, item]
+  const next = items.slice()
+  next[idx] = item
+  return next
+}
+
 function parseCapabilities(input: string): Capability[] {
   return input
     .split(',')
@@ -81,10 +91,16 @@ export default function App() {
       if (msg.kind === 'snapshot') {
         setTasks(Object.fromEntries(msg.payload.tasks.map((t) => [t.id, t])))
         setWorkers(msg.payload.workers)
+        if (msg.payload.boards) setBoards(msg.payload.boards)
+        if (msg.payload.clients) setClients(msg.payload.clients)
       } else if (msg.kind === 'task') {
         setTasks((prev) => ({ ...prev, [msg.payload.id]: msg.payload }))
       } else if (msg.kind === 'workers') {
         setWorkers(msg.payload)
+      } else if (msg.kind === 'board') {
+        setBoards((prev) => upsertById(prev, msg.payload))
+      } else if (msg.kind === 'client') {
+        setClients((prev) => upsertById(prev, msg.payload))
       }
     })
       .then((sock) => {
@@ -203,7 +219,7 @@ export default function App() {
             identity={identity}
             clients={clients}
             onCreated={(b) => {
-              refreshCatalog()
+              setBoards((prev) => upsertById(prev, b))
               setSelectedBoardId(b.id)
             }}
           />
