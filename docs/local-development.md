@@ -61,6 +61,8 @@ On first boot, seed steps provision:
 - **Keycloak** (`full`): a `harmony` realm, a UI client and demo roles.
 - **OpenBao** (`full`): a demo policy and the JWT/OIDC auth backend trusting
   Keycloak.
+- **API catalog**: demo clients (`acme`, `globex`, `default`) and boards
+  (Acme Web/Kanban, Acme Sprint/Scrum, …) are upserted on start.
 
 > Seeds are for local development only. They use weak, well-known credentials and
 > must never be used in production.

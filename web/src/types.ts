@@ -53,6 +53,28 @@ export interface WorkerInfo {
   busy: boolean
 }
 
+export type BoardType = 'kanban' | 'scrum'
+
+export interface Client {
+  id: string
+  name: string
+  created_at: string
+}
+
+export interface Board {
+  id: string
+  client_id: string
+  name: string
+  type: BoardType
+  created_at: string
+}
+
+export interface CreateBoardInput {
+  client_id: string
+  name: string
+  type: BoardType
+}
+
 export interface CreateTaskInput {
   client_id: string
   board_id: string

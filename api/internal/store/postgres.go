@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/sandroacoelho/harmony/pkg/board"
 	"github.com/sandroacoelho/harmony/pkg/task"
 )
 
@@ -50,11 +51,92 @@ CREATE TABLE IF NOT EXISTS tasks (
     updated_at TIMESTAMPTZ NOT NULL,
     data       JSONB NOT NULL
 );
-CREATE INDEX IF NOT EXISTS tasks_created_at_idx ON tasks (created_at);`)
+CREATE INDEX IF NOT EXISTS tasks_created_at_idx ON tasks (created_at);
+
+CREATE TABLE IF NOT EXISTS clients (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS boards (
+    id         TEXT PRIMARY KEY,
+    client_id  TEXT NOT NULL,
+    name       TEXT NOT NULL,
+    type       TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS boards_client_idx ON boards (client_id);`)
 	if err != nil {
 		return fmt.Errorf("ensure schema: %w", err)
 	}
 	return nil
+}
+
+// CreateClient upserts a client.
+func (s *PostgresStore) CreateClient(c board.Client) error {
+	_, err := s.pool.Exec(context.Background(), `
+INSERT INTO clients (id, name, created_at) VALUES ($1, $2, $3)
+ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name`,
+		c.ID, c.Name, c.CreatedAt)
+	if err != nil {
+		return fmt.Errorf("insert client: %w", err)
+	}
+	return nil
+}
+
+// ListClients returns all clients, by id.
+func (s *PostgresStore) ListClients() []board.Client {
+	rows, err := s.pool.Query(context.Background(), `SELECT id, name, created_at FROM clients ORDER BY id`)
+	if err != nil {
+		log.Printf("store: list clients: %v", err)
+		return nil
+	}
+	defer rows.Close()
+	out := make([]board.Client, 0)
+	for rows.Next() {
+		var c board.Client
+		if err := rows.Scan(&c.ID, &c.Name, &c.CreatedAt); err != nil {
+			log.Printf("store: scan client: %v", err)
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// CreateBoard upserts a board.
+func (s *PostgresStore) CreateBoard(b board.Board) error {
+	_, err := s.pool.Exec(context.Background(), `
+INSERT INTO boards (id, client_id, name, type, created_at) VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (id) DO UPDATE SET client_id = EXCLUDED.client_id, name = EXCLUDED.name, type = EXCLUDED.type`,
+		b.ID, b.ClientID, b.Name, string(b.Type), b.CreatedAt)
+	if err != nil {
+		return fmt.Errorf("insert board: %w", err)
+	}
+	return nil
+}
+
+// ListBoards returns all boards, by client then name.
+func (s *PostgresStore) ListBoards() []board.Board {
+	rows, err := s.pool.Query(context.Background(), `SELECT id, client_id, name, type, created_at FROM boards ORDER BY client_id, name`)
+	if err != nil {
+		log.Printf("store: list boards: %v", err)
+		return nil
+	}
+	defer rows.Close()
+	out := make([]board.Board, 0)
+	for rows.Next() {
+		var b board.Board
+		var typ string
+		if err := rows.Scan(&b.ID, &b.ClientID, &b.Name, &typ, &b.CreatedAt); err != nil {
+			log.Printf("store: scan board: %v", err)
+			continue
+		}
+		b.Type = board.Type(typ)
+		out = append(out, b)
+	}
+	return out
 }
 
 // CreateTask upserts a task.

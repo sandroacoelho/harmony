@@ -1,5 +1,5 @@
 import { authEnabled, getAccessToken } from './auth'
-import type { CreateTaskInput, Task, WorkerInfo } from './types'
+import type { Board, Client, CreateBoardInput, CreateTaskInput, Task, WorkerInfo } from './types'
 
 const API_URL: string =
   (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:8080'
@@ -31,6 +31,31 @@ export async function createTask(input: CreateTaskInput): Promise<Task> {
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
     throw new Error(body.error ?? `createTask: ${res.status}`)
+  }
+  return res.json()
+}
+
+export async function listClients(): Promise<Client[]> {
+  const res = await fetch(`${API_URL}/api/clients`, { headers: await authHeaders() })
+  if (!res.ok) throw new Error(`listClients: ${res.status}`)
+  return res.json()
+}
+
+export async function listBoards(): Promise<Board[]> {
+  const res = await fetch(`${API_URL}/api/boards`, { headers: await authHeaders() })
+  if (!res.ok) throw new Error(`listBoards: ${res.status}`)
+  return res.json()
+}
+
+export async function createBoard(input: CreateBoardInput): Promise<Board> {
+  const res = await fetch(`${API_URL}/api/boards`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
+    body: JSON.stringify(input),
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.error ?? `createBoard: ${res.status}`)
   }
   return res.json()
 }

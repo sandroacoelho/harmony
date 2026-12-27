@@ -36,6 +36,9 @@ func main() {
 		st = store.NewMemory()
 		log.Printf("task store: in-memory")
 	}
+	if err := store.Seed(st); err != nil {
+		log.Printf("seed catalog: %v", err)
+	}
 	hub := httpapi.NewHub()
 
 	events, err := broker.ConsumeEvents()

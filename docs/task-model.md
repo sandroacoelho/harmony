@@ -74,12 +74,40 @@ A capability is a `kind` + `value` pair, e.g.:
 A worker advertises a set of capabilities; a task requires a set. The worker can
 run the task only if it holds **every** required capability.
 
+## Clients and boards (catalog)
+
+Tasks live inside a two-level tenant catalog, defined in
+[`pkg/board`](../pkg/board):
+
+```
+Client  →  Board (kanban | scrum)  →  Task
+```
+
+| Entity   | Fields                                   | Notes                                  |
+|----------|------------------------------------------|----------------------------------------|
+| `Client` | `id`, `name`                             | A tenant. Boards and tasks belong to one. |
+| `Board`  | `id`, `client_id`, `name`, `type`        | `type` is `kanban` or `scrum`, per board. |
+
+Endpoints (authorization as in [`security.md`](security.md): admins span all
+clients, members only their own):
+
+| Method & path        | Who            | Purpose                                  |
+|----------------------|----------------|------------------------------------------|
+| `GET /api/clients`   | any (scoped)   | List clients the caller may access.      |
+| `POST /api/clients`  | admin          | Create a client (tenant).                |
+| `GET /api/boards`    | any (scoped)   | List boards; optional `?client_id=`.     |
+| `POST /api/boards`   | member/admin   | Create a board with a `type`.            |
+
+The UI's board selector drives the view from the chosen board's `type`, and
+filters tasks to that board's `board_id`.
+
 ## Kanban vs Scrum
 
-Both modes are views over the same tasks; the workflow differs:
+Both types are views over the same tasks; the workflow differs:
 
 - **Kanban**: continuous flow, configurable columns, WIP limits, cycle time.
 - **Scrum**: sprints (time-boxed), product vs sprint backlog, estimates
-  (story points), burndown and velocity. The board shows the active sprint.
+  (story points), burndown and velocity. The board shows the active sprint and
+  adds the `backlog` column.
 
-The board carries `mode: kanban | scrum` and is configured per client.
+The board carries `type: kanban | scrum`, chosen per board within a client.

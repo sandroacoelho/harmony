@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"github.com/sandroacoelho/harmony/api/internal/auth"
+	"github.com/sandroacoelho/harmony/pkg/board"
 	"github.com/sandroacoelho/harmony/pkg/task"
 )
 
@@ -26,6 +27,10 @@ type Store interface {
 	CreateTask(task.Task) error
 	ListTasks() []task.Task
 	ListWorkers() []task.WorkerInfo
+	CreateClient(board.Client) error
+	ListClients() []board.Client
+	CreateBoard(board.Board) error
+	ListBoards() []board.Board
 }
 
 // Hub broadcasts JSON messages to every connected WebSocket client. A single
@@ -131,6 +136,10 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/tasks", s.protect(s.listTasks))
 	mux.HandleFunc("POST /api/tasks", s.protect(s.createTask))
 	mux.HandleFunc("GET /api/workers", s.protect(s.listWorkers))
+	mux.HandleFunc("GET /api/clients", s.protect(s.listClients))
+	mux.HandleFunc("POST /api/clients", s.protect(s.createClient))
+	mux.HandleFunc("GET /api/boards", s.protect(s.listBoards))
+	mux.HandleFunc("POST /api/boards", s.protect(s.createBoard))
 	mux.HandleFunc("GET /ws", s.protect(s.handleWS))
 	return s.withCORS(mux)
 }
@@ -218,6 +227,147 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) listWorkers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.store.ListWorkers())
+}
+
+func (s *Server) listClients(w http.ResponseWriter, r *http.Request) {
+	clients := s.store.ListClients()
+	if id := identityFrom(r); id != nil && !id.IsAdmin() {
+		visible := make([]board.Client, 0, len(clients))
+		for _, c := range clients {
+			if id.CanAccessClient(c.ID) {
+				visible = append(visible, c)
+			}
+		}
+		clients = visible
+	}
+	writeJSON(w, http.StatusOK, clients)
+}
+
+type createClientRequest struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func (s *Server) createClient(w http.ResponseWriter, r *http.Request) {
+	// Clients are tenants; only admins may create them.
+	if id := identityFrom(r); id != nil && !id.IsAdmin() {
+		writeError(w, http.StatusForbidden, "only admins can create clients")
+		return
+	}
+	var req createClientRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Name == "" {
+		writeError(w, http.StatusBadRequest, "name is required")
+		return
+	}
+	id := strings.TrimSpace(req.ID)
+	if id == "" {
+		id = slug(req.Name)
+	}
+	c := board.Client{ID: id, Name: req.Name, CreatedAt: time.Now().UTC()}
+	if err := s.store.CreateClient(c); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not persist client: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, c)
+}
+
+func (s *Server) listBoards(w http.ResponseWriter, r *http.Request) {
+	clientFilter := r.URL.Query().Get("client_id")
+	id := identityFrom(r)
+	boards := s.store.ListBoards()
+	visible := make([]board.Board, 0, len(boards))
+	for _, b := range boards {
+		if clientFilter != "" && b.ClientID != clientFilter {
+			continue
+		}
+		if id != nil && !id.IsAdmin() && !id.CanAccessClient(b.ClientID) {
+			continue
+		}
+		visible = append(visible, b)
+	}
+	writeJSON(w, http.StatusOK, visible)
+}
+
+type createBoardRequest struct {
+	ID       string `json:"id"`
+	ClientID string `json:"client_id"`
+	Name     string `json:"name"`
+	Type     string `json:"type"`
+}
+
+func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
+	var req createBoardRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	req.ClientID = strings.TrimSpace(req.ClientID)
+	req.Name = strings.TrimSpace(req.Name)
+
+	if id := identityFrom(r); id != nil && !id.IsAdmin() {
+		if req.ClientID == "" && len(id.Clients) > 0 {
+			req.ClientID = id.Clients[0]
+		}
+		if !id.CanAccessClient(req.ClientID) {
+			writeError(w, http.StatusForbidden, "not allowed to create boards for client "+req.ClientID)
+			return
+		}
+	}
+	if req.ClientID == "" {
+		writeError(w, http.StatusBadRequest, "client_id is required")
+		return
+	}
+	if req.Name == "" {
+		writeError(w, http.StatusBadRequest, "name is required")
+		return
+	}
+	bt := board.Type(req.Type)
+	if req.Type == "" {
+		bt = board.TypeKanban
+	}
+	if !bt.Valid() {
+		writeError(w, http.StatusBadRequest, "type must be kanban or scrum")
+		return
+	}
+	id := strings.TrimSpace(req.ID)
+	if id == "" {
+		id = req.ClientID + "-" + slug(req.Name)
+	}
+	b := board.Board{ID: id, ClientID: req.ClientID, Name: req.Name, Type: bt, CreatedAt: time.Now().UTC()}
+	if err := s.store.CreateBoard(b); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not persist board: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, b)
+}
+
+// slug turns a display name into a lowercase, dash-separated identifier.
+func slug(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	var b strings.Builder
+	prevDash := false
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+			prevDash = false
+		default:
+			if !prevDash {
+				b.WriteByte('-')
+				prevDash = true
+			}
+		}
+	}
+	out := strings.Trim(b.String(), "-")
+	if out == "" {
+		out = uuid.NewString()
+	}
+	return out
 }
 
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {

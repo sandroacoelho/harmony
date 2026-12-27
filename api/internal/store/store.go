@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sandroacoelho/harmony/pkg/board"
 	"github.com/sandroacoelho/harmony/pkg/task"
 )
 
@@ -16,6 +17,45 @@ type Store interface {
 	ListTasks() []task.Task
 	ListWorkers() []task.WorkerInfo
 	ApplyEvent(task.Event) (task.Task, bool)
+
+	CreateClient(board.Client) error
+	ListClients() []board.Client
+	CreateBoard(board.Board) error
+	ListBoards() []board.Board
+}
+
+// Seed upserts the demo catalog (clients and boards) so a fresh install has
+// something to show. Upserts make it idempotent across restarts.
+func Seed(s Store) error {
+	clients, boards := DefaultCatalog()
+	for _, c := range clients {
+		if err := s.CreateClient(c); err != nil {
+			return err
+		}
+	}
+	for _, b := range boards {
+		if err := s.CreateBoard(b); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// DefaultCatalog is the demo set of clients and boards (local development).
+func DefaultCatalog() ([]board.Client, []board.Board) {
+	now := time.Now().UTC()
+	clients := []board.Client{
+		{ID: "acme", Name: "Acme Corp", CreatedAt: now},
+		{ID: "globex", Name: "Globex", CreatedAt: now},
+		{ID: "default", Name: "Default", CreatedAt: now},
+	}
+	boards := []board.Board{
+		{ID: "acme-web", ClientID: "acme", Name: "Acme Web", Type: board.TypeKanban, CreatedAt: now},
+		{ID: "acme-sprint", ClientID: "acme", Name: "Acme Sprint", Type: board.TypeScrum, CreatedAt: now},
+		{ID: "globex-main", ClientID: "globex", Name: "Globex", Type: board.TypeKanban, CreatedAt: now},
+		{ID: "default", ClientID: "default", Name: "Default", Type: board.TypeKanban, CreatedAt: now},
+	}
+	return clients, boards
 }
 
 // applyEventToTask mutates a task from a worker event: status, assigned worker,
@@ -72,6 +112,8 @@ type MemoryStore struct {
 	mu      sync.RWMutex
 	tasks   map[string]task.Task
 	workers map[string]task.WorkerInfo
+	clients map[string]board.Client
+	boards  map[string]board.Board
 }
 
 // NewMemory returns an empty in-memory store.
@@ -79,7 +121,54 @@ func NewMemory() *MemoryStore {
 	return &MemoryStore{
 		tasks:   make(map[string]task.Task),
 		workers: make(map[string]task.WorkerInfo),
+		clients: make(map[string]board.Client),
+		boards:  make(map[string]board.Board),
 	}
+}
+
+// CreateClient upserts a client.
+func (s *MemoryStore) CreateClient(c board.Client) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.clients[c.ID] = c
+	return nil
+}
+
+// ListClients returns all clients, by id.
+func (s *MemoryStore) ListClients() []board.Client {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]board.Client, 0, len(s.clients))
+	for _, c := range s.clients {
+		out = append(out, c)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+// CreateBoard upserts a board.
+func (s *MemoryStore) CreateBoard(b board.Board) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.boards[b.ID] = b
+	return nil
+}
+
+// ListBoards returns all boards, by client then name.
+func (s *MemoryStore) ListBoards() []board.Board {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]board.Board, 0, len(s.boards))
+	for _, b := range s.boards {
+		out = append(out, b)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].ClientID != out[j].ClientID {
+			return out[i].ClientID < out[j].ClientID
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out
 }
 
 // CreateTask stores a new task.
