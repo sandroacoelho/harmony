@@ -1,5 +1,7 @@
 # Harmony
 
+[![CI](https://github.com/sandroacoelho/harmony/actions/workflows/ci.yml/badge.svg)](https://github.com/sandroacoelho/harmony/actions/workflows/ci.yml)
+
 Harmony is a task orchestrator for a **distributed team of machines**. Humans and
 agents create software-development tasks on a web board (Kanban or Scrum); the
 orchestrator distributes them through RabbitMQ; and worker machines (Linux,
