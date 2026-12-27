@@ -26,6 +26,34 @@ receive task
    └─ ack
 ```
 
+### Harness execution
+
+The worker runs in one of two modes, chosen by `HARMONY_SIMULATE` (default
+`true`):
+
+- **Simulated** — emits progress lines and a fake result, with no side effects.
+  Useful for demos and for workers without the harness CLIs installed.
+- **Real** (`HARMONY_SIMULATE=false`) — for each task the worker:
+  1. clones the target repository into a temporary workspace,
+  2. checks out a fresh `harmony/<task-id>` branch,
+  3. invokes the harness binary (`claude -p`, `opencode run`, `codex exec`)
+     with the instruction, streaming output as `progress`,
+  4. commits whatever the harness changed, and
+  5. pushes the branch when `HARMONY_PUSH=true`.
+
+Fetched credentials are injected as uppercased environment variables (e.g.
+`github_token` → `GITHUB_TOKEN`); their values are never logged. A target repo
+without a scheme is prefixed with `HARMONY_REPO_BASE` (default `https://`). Real
+mode requires the harness CLI on `PATH` and clone/push access to the repo; a
+missing binary or unreachable repo fails the task cleanly (it is not lost).
+
+| Variable            | Default     | Purpose                                      |
+|---------------------|-------------|----------------------------------------------|
+| `HARMONY_SIMULATE`  | `true`      | `false` enables real harness execution.      |
+| `HARMONY_REPO_BASE` | `https://`  | Prefix for bare `host/owner/repo` targets.   |
+| `HARMONY_PUSH`      | `false`     | Push the work branch to origin after commit. |
+| `HARMONY_WORK_ROOT` | temp dir    | Base directory for per-task workspaces.      |
+
 ### Capability-based rejection
 Routing is the first filter, but some requirements are only knowable at run time
 (a missing tool, lost repo access, a revoked client scope). The worker rejects

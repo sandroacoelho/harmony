@@ -55,7 +55,15 @@ func main() {
 		log.Fatalf("consume tasks: %v", err)
 	}
 
-	run := runner.Runner{Simulate: simulate}
+	run := runner.Runner{
+		Simulate: simulate,
+		RepoBase: env("HARMONY_REPO_BASE", "https://"),
+		Push:     env("HARMONY_PUSH", "false") == "true",
+		WorkRoot: env("HARMONY_WORK_ROOT", ""),
+	}
+	if !simulate {
+		log.Printf("real harness execution enabled (repo_base=%s push=%v)", run.RepoBase, run.Push)
+	}
 	vc := newVault()
 	for d := range tasks {
 		handle(broker, name, capSet, run, vc, d)
