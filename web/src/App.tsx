@@ -4,13 +4,15 @@ import { authEnabled, currentUserName, identityFromUser, initAuth, logout, type 
 import { connectEvents, createBoard, createTask, deleteBoard, listBoards, listClients, listTasks, listWorkers } from './api'
 import type { Board, BoardType, Capability, Client, Harness, Status, Task, WorkerInfo } from './types'
 
-const COLUMNS: { status: Status; label: string; scrumOnly?: boolean }[] = [
-  { status: 'backlog', label: 'Backlog', scrumOnly: true },
-  { status: 'queued', label: 'Queued' },
-  { status: 'in_progress', label: 'In progress' },
-  { status: 'review', label: 'Review' },
-  { status: 'done', label: 'Done' },
-  { status: 'blocked', label: 'Blocked' },
+const MARK = '/harmony-mark.png'
+
+const COLUMNS: { status: Status; label: string; empty: string; scrumOnly?: boolean }[] = [
+  { status: 'backlog', label: 'Backlog', empty: 'Nothing planned.', scrumOnly: true },
+  { status: 'queued', label: 'Queued', empty: 'No tasks waiting.' },
+  { status: 'in_progress', label: 'In progress', empty: 'Nothing running.' },
+  { status: 'review', label: 'Review', empty: 'Nothing to review.' },
+  { status: 'done', label: 'Done', empty: 'No finished work yet.' },
+  { status: 'blocked', label: 'Blocked', empty: 'Nothing is stuck.' },
 ]
 
 // Map a task status onto the column it renders in.
@@ -52,6 +54,7 @@ export default function App() {
   const [selectedBoardId, setSelectedBoardId] = useState<string>('')
   const [fallbackMode, setFallbackMode] = useState<BoardType>('kanban')
   const [connected, setConnected] = useState(false)
+  const [taskOpen, setTaskOpen] = useState(false)
   const identity = useMemo(() => identityFromUser(user), [user])
   // Guard so the sign-in redirect callback runs exactly once. React StrictMode
   // invokes effects twice in development, and exchanging the authorization code
@@ -159,34 +162,48 @@ export default function App() {
       setBoards((prev) => prev.filter((b) => b.id !== removed.id))
       setSelectedBoardId('')
     } catch (e) {
-      window.alert(e instanceof Error ? e.message : 'failed to delete board')
+      window.alert(e instanceof Error ? e.message : 'Could not delete the board.')
     }
   }
 
   if (!ready) {
-    return <div className="loading">Signing in…</div>
+    return (
+      <div className="loading">
+        <img className="mark" src={MARK} alt="" />
+        <span>Signing you in…</span>
+      </div>
+    )
   }
 
   return (
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <h1>Harmony</h1>
-          <span className={connected ? 'dot on' : 'dot off'} title={connected ? 'live' : 'offline'} />
+          <img className="mark" src={MARK} alt="Harmony" />
+          <h1 className="wordmark">Harmony</h1>
         </div>
-        <div className="board-pick">
-          <select value={selectedBoardId} onChange={(e) => setSelectedBoardId(e.target.value)}>
-            <option value="">All boards</option>
-            {boards.map((b) => (
-              <option key={b.id} value={b.id}>
-                {clientName(b.client_id)} · {b.name} ({b.type})
-              </option>
-            ))}
-          </select>
+        <span className={connected ? 'live on' : 'live'}>
+          <span className="dot" />
+          {connected ? 'Live' : 'Offline'}
+        </span>
+
+        <span className="spacer" />
+
+        <div className="switcher">
+          <span className="select">
+            <select value={selectedBoardId} onChange={(e) => setSelectedBoardId(e.target.value)} aria-label="Board">
+              <option value="">All boards</option>
+              {boards.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {clientName(b.client_id)} — {b.name}
+                </option>
+              ))}
+            </select>
+          </span>
           {selectedBoard ? (
-            <span className={`board-type ${selectedBoard.type}`}>{selectedBoard.type}</span>
+            <span className={`type-chip ${selectedBoard.type}`}>{selectedBoard.type}</span>
           ) : (
-            <div className="mode">
+            <div className="mode" role="group" aria-label="Column style">
               <button className={mode === 'kanban' ? 'active' : ''} onClick={() => setFallbackMode('kanban')}>
                 Kanban
               </button>
@@ -196,41 +213,51 @@ export default function App() {
             </div>
           )}
           {selectedBoard && identity?.isAdmin && (
-            <button className="delete-board" onClick={onDeleteBoard} title="Delete this board (admin only)">
-              Delete board
+            <button className="icon-btn" onClick={onDeleteBoard} title="Delete this board" aria-label="Delete this board">
+              <TrashIcon />
             </button>
           )}
         </div>
+
+        <button className="btn-primary new-task" onClick={() => setTaskOpen(true)}>
+          <span className="plus">+</span> New task
+        </button>
+
         {authEnabled && (
           <div className="session">
             {identity && (
               <span className={`role-chip ${identity.isAdmin ? 'admin' : 'member'}`}>
-                {identity.isAdmin ? 'admin' : identity.roles[0] ?? 'member'}
+                {identity.isAdmin ? 'Admin' : identity.roles[0] ?? 'Member'}
                 {!identity.isAdmin && identity.clients[0] ? ` · ${identity.clients[0]}` : ''}
               </span>
             )}
-            <span className="muted">{currentUserName(user)}</span>
-            <button onClick={() => logout()}>Sign out</button>
+            <span className="who">{currentUserName(user)}</span>
+            <button className="btn-ghost" onClick={() => logout()}>
+              Sign out
+            </button>
           </div>
         )}
       </header>
 
       <div className="layout">
-        <aside className="team">
-          <h2>Team ({workers.length})</h2>
-          {workers.length === 0 && <p className="muted">No machines have joined yet.</p>}
+        <aside className="rail">
+          <div className="rail-head">
+            <h2>Fleet</h2>
+            <span className="n">{workers.length} {workers.length === 1 ? 'machine' : 'machines'}</span>
+          </div>
+          {workers.length === 0 && <p className="empty">No machines have joined yet.</p>}
           {workers.map((w) => (
             <div key={w.name} className="worker">
               <div className="worker-head">
-                <span className={w.busy ? 'dot busy' : 'dot on'} />
+                <span className={w.busy ? 'status-dot busy' : 'status-dot idle'} />
                 <strong>{w.name}</strong>
-                <span className="muted">
+                <span className="meta">
                   {w.os}/{w.arch}
                 </span>
               </div>
               <div className="caps">
                 {w.capabilities.map((c) => (
-                  <span key={c.kind + c.value} className="cap">
+                  <span key={c.kind + c.value} className={`cap ${c.kind === 'harness' ? 'harness' : ''}`}>
                     {c.kind}={c.value}
                   </span>
                 ))}
@@ -245,41 +272,64 @@ export default function App() {
               setSelectedBoardId(b.id)
             }}
           />
-          <CreateTaskForm identity={identity} board={selectedBoard} />
         </aside>
 
         <main className="board">
-          {columns.map((c) => (
-            <section key={c.status} className="column">
-              <h3>
-                {c.label} <span className="count">{byColumn[c.status]?.length ?? 0}</span>
-              </h3>
-              <div className="cards">
-                {(byColumn[c.status] ?? []).map((t) => (
-                  <TaskCard key={t.id} task={t} />
-                ))}
-              </div>
-            </section>
-          ))}
+          {columns.map((c) => {
+            const items = byColumn[c.status] ?? []
+            return (
+              <section key={c.status} className={`column col-${c.status}`}>
+                <div className="column-head">
+                  <span className="bar" />
+                  <h3>{c.label}</h3>
+                  <span className="count">{items.length}</span>
+                </div>
+                <div className="cards">
+                  {items.length === 0 ? (
+                    <p className="col-empty">{c.empty}</p>
+                  ) : (
+                    items.map((t) => <TaskCard key={t.id} task={t} />)
+                  )}
+                </div>
+              </section>
+            )
+          })}
         </main>
       </div>
+
+      {taskOpen && (
+        <TaskDrawer
+          identity={identity}
+          board={selectedBoard}
+          onClose={() => setTaskOpen(false)}
+        />
+      )}
     </div>
   )
 }
 
 function TaskCard({ task }: { task: Task }) {
   return (
-    <article className={`card status-${task.status}`}>
-      <div className="card-title">{task.title || task.instruction.slice(0, 48)}</div>
-      <div className="card-meta">
+    <article className={`card card-${task.status}`}>
+      <div className="title">{task.title || task.instruction.slice(0, 60) || 'Untitled task'}</div>
+      <div className="meta">
         <span className="pill">{task.harness}</span>
-        <span className="muted">{task.specialty}</span>
+        <span className="specialty">{task.specialty}</span>
       </div>
       <div className="repo">{task.target_repository}</div>
-      {task.assigned_worker && <div className="muted">→ {task.assigned_worker}</div>}
+      {task.assigned_worker && <div className="worker-ref">→ {task.assigned_worker}</div>}
       {task.rejection_count > 0 && <div className="reject">rejected ×{task.rejection_count}</div>}
       {task.result?.branch && <div className="branch">{task.result.branch}</div>}
     </article>
+  )
+}
+
+function TrashIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6" />
+      <path d="M10 11v6M14 11v6" />
+    </svg>
   )
 }
 
@@ -314,7 +364,7 @@ function NewBoardForm({
       setOpen(false)
       onCreated(b)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'failed to create board')
+      setError(err instanceof Error ? err.message : 'Could not create the board.')
     }
   }
 
@@ -327,30 +377,39 @@ function NewBoardForm({
   }
 
   return (
-    <form className="create" onSubmit={submit}>
-      <h2>New board</h2>
-      <input placeholder="Board name" value={name} onChange={(e) => setName(e.target.value)} />
+    <form className="board-form" onSubmit={submit}>
+      <h3>New board</h3>
+      <div className="field">
+        <label>Name</label>
+        <input placeholder="e.g. Payments web" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+      </div>
       <div className="row">
-        {clientLocked ? (
-          <input value={memberClient ?? ''} disabled title="Your client" />
-        ) : (
-          <select value={client} onChange={(e) => setClient(e.target.value)}>
-            {clients.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
+        <div className="field">
+          <label>Client</label>
+          {clientLocked ? (
+            <input value={memberClient ?? ''} disabled title="Your client" />
+          ) : (
+            <select value={client} onChange={(e) => setClient(e.target.value)}>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        <div className="field">
+          <label>Style</label>
+          <select value={type} onChange={(e) => setType(e.target.value as BoardType)}>
+            <option value="kanban">Kanban</option>
+            <option value="scrum">Scrum</option>
           </select>
-        )}
-        <select value={type} onChange={(e) => setType(e.target.value as BoardType)}>
-          <option value="kanban">kanban</option>
-          <option value="scrum">scrum</option>
-        </select>
+        </div>
       </div>
       {error && <div className="form-error">{error}</div>}
-      <div className="row">
-        <button type="submit">Create board</button>
-        <button type="button" className="ghost" onClick={() => setOpen(false)}>
+      <div className="actions">
+        <button type="submit" className="btn-primary">Create board</button>
+        <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
           Cancel
         </button>
       </div>
@@ -358,7 +417,15 @@ function NewBoardForm({
   )
 }
 
-function CreateTaskForm({ identity, board }: { identity: Identity | null; board: Board | null }) {
+function TaskDrawer({
+  identity,
+  board,
+  onClose,
+}: {
+  identity: Identity | null
+  board: Board | null
+  onClose: () => void
+}) {
   // A selected board fixes the client and board; otherwise a member is still
   // locked to their own client, mirroring what the API enforces.
   const memberClient = identity && !identity.isAdmin ? identity.clients[0] ?? '' : null
@@ -373,15 +440,25 @@ function CreateTaskForm({ identity, board }: { identity: Identity | null; board:
   const [instruction, setInstruction] = useState('')
   const [caps, setCaps] = useState('')
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  // Follow the selected board's client when it changes.
   useEffect(() => {
     if (fixedClient !== null) setClient(fixedClient)
   }, [fixedClient])
 
+  // Close on Escape.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setError('')
+    setBusy(true)
     try {
       await createTask({
         client_id: client,
@@ -394,50 +471,85 @@ function CreateTaskForm({ identity, board }: { identity: Identity | null; board:
         system,
         required_capabilities: parseCapabilities(caps),
       })
-      setTitle('')
-      setInstruction('')
-      setCaps('')
+      onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'failed to create task')
+      setError(err instanceof Error ? err.message : 'Could not create the task.')
+      setBusy(false)
     }
   }
 
   return (
-    <form className="create" onSubmit={submit}>
-      <h2>New task {board ? <span className="muted">· {board.name}</span> : null}</h2>
-      <input placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
-      <div className="row">
-        <input
-          placeholder="Client"
-          value={client}
-          onChange={(e) => setClient(e.target.value)}
-          disabled={clientLocked}
-          title={clientLocked ? 'Fixed by your role or the selected board' : undefined}
-        />
-        <select value={harness} onChange={(e) => setHarness(e.target.value as Harness)}>
-          <option value="claude">claude</option>
-          <option value="opencode">opencode</option>
-          <option value="codex">codex</option>
-        </select>
-      </div>
-      <input placeholder="Target repository" value={repo} onChange={(e) => setRepo(e.target.value)} />
-      <div className="row">
-        <input placeholder="Specialty" value={specialty} onChange={(e) => setSpecialty(e.target.value)} />
-        <input placeholder="System" value={system} onChange={(e) => setSystem(e.target.value)} />
-      </div>
-      <textarea
-        placeholder="Instruction for the harness"
-        value={instruction}
-        onChange={(e) => setInstruction(e.target.value)}
-        rows={3}
-      />
-      <input
-        placeholder="Required capabilities, e.g. os=linux, tool=docker"
-        value={caps}
-        onChange={(e) => setCaps(e.target.value)}
-      />
-      {error && <div className="form-error">{error}</div>}
-      <button type="submit">Create task</button>
-    </form>
+    <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <form className="drawer" onSubmit={submit}>
+        <div className="drawer-head">
+          <h2>
+            New task{board ? <span className="on-board"> · {board.name}</span> : null}
+          </h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">✕</button>
+        </div>
+        <div className="drawer-body">
+          <div className="field">
+            <label>Title</label>
+            <input placeholder="Short summary of the work" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+          </div>
+          <div className="row">
+            <div className="field">
+              <label>Client</label>
+              <input
+                value={client}
+                onChange={(e) => setClient(e.target.value)}
+                disabled={clientLocked}
+                title={clientLocked ? 'Fixed by your role or the selected board' : undefined}
+              />
+            </div>
+            <div className="field">
+              <label>Harness</label>
+              <select value={harness} onChange={(e) => setHarness(e.target.value as Harness)}>
+                <option value="claude">claude</option>
+                <option value="opencode">opencode</option>
+                <option value="codex">codex</option>
+              </select>
+            </div>
+          </div>
+          <div className="field">
+            <label>Target repository</label>
+            <input placeholder="github.com/acme/web" value={repo} onChange={(e) => setRepo(e.target.value)} />
+          </div>
+          <div className="row">
+            <div className="field">
+              <label>Specialty</label>
+              <input placeholder="frontend" value={specialty} onChange={(e) => setSpecialty(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>System</label>
+              <input placeholder="webapp" value={system} onChange={(e) => setSystem(e.target.value)} />
+            </div>
+          </div>
+          <div className="field">
+            <label>Instruction</label>
+            <textarea
+              placeholder="What should the agent do?"
+              value={instruction}
+              onChange={(e) => setInstruction(e.target.value)}
+              rows={4}
+            />
+          </div>
+          <div className="field">
+            <label>Required capabilities</label>
+            <input placeholder="os=linux, tool=docker" value={caps} onChange={(e) => setCaps(e.target.value)} />
+            <span className="hint">Comma-separated kind=value pairs the worker must advertise.</span>
+          </div>
+          {error && <div className="form-error">{error}</div>}
+        </div>
+        <div className="drawer-foot">
+          <button type="button" className="btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn-primary" disabled={busy}>
+            {busy ? 'Creating…' : 'Create task'}
+          </button>
+        </div>
+      </form>
+    </div>
   )
 }
