@@ -41,6 +41,19 @@ export async function listClients(): Promise<Client[]> {
   return res.json()
 }
 
+export async function createClient(input: { name: string; id?: string }): Promise<Client> {
+  const res = await fetch(`${API_URL}/api/clients`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
+    body: JSON.stringify(input),
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.error ?? `createClient: ${res.status}`)
+  }
+  return res.json()
+}
+
 export async function listBoards(): Promise<Board[]> {
   const res = await fetch(`${API_URL}/api/boards`, { headers: await authHeaders() })
   if (!res.ok) throw new Error(`listBoards: ${res.status}`)

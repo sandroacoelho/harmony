@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from 'oidc-client-ts'
 import { authEnabled, currentUserName, identityFromUser, initAuth, logout, type Identity } from './auth'
-import { connectEvents, createBoard, createTask, deleteBoard, listBoards, listClients, listTasks, listWorkers } from './api'
+import { connectEvents, createBoard, createClient, createTask, deleteBoard, listBoards, listClients, listTasks, listWorkers } from './api'
 import type { Board, BoardType, Capability, Client, Harness, Status, Task, WorkerInfo } from './types'
 
 const MARK = '/harmony-mark.png'
@@ -264,14 +264,20 @@ export default function App() {
               </div>
             </div>
           ))}
-          <NewBoardForm
-            identity={identity}
-            clients={clients}
-            onCreated={(b) => {
-              setBoards((prev) => upsertById(prev, b))
-              setSelectedBoardId(b.id)
-            }}
-          />
+          <div className="rail-actions">
+            <NewClientForm
+              identity={identity}
+              onCreated={(c) => setClients((prev) => upsertById(prev, c))}
+            />
+            <NewBoardForm
+              identity={identity}
+              clients={clients}
+              onCreated={(b) => {
+                setBoards((prev) => upsertById(prev, b))
+                setSelectedBoardId(b.id)
+              }}
+            />
+          </div>
         </aside>
 
         <main className="board">
@@ -330,6 +336,60 @@ function TrashIcon() {
       <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6" />
       <path d="M10 11v6M14 11v6" />
     </svg>
+  )
+}
+
+function NewClientForm({
+  identity,
+  onCreated,
+}: {
+  identity: Identity | null
+  onCreated: (c: Client) => void
+}) {
+  // Clients are tenants; only admins may create them (the API enforces this too).
+  const canCreate = !identity || identity.isAdmin
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [error, setError] = useState('')
+
+  if (!canCreate) return null
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    setError('')
+    try {
+      const c = await createClient({ name })
+      setName('')
+      setOpen(false)
+      onCreated(c)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create the company.')
+    }
+  }
+
+  if (!open) {
+    return (
+      <button className="add-board" onClick={() => setOpen(true)}>
+        + New company
+      </button>
+    )
+  }
+
+  return (
+    <form className="board-form" onSubmit={submit}>
+      <h3>New company</h3>
+      <div className="field">
+        <label>Name</label>
+        <input placeholder="e.g. Initech" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+      </div>
+      {error && <div className="form-error">{error}</div>}
+      <div className="actions">
+        <button type="submit" className="btn-primary">Create company</button>
+        <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+    </form>
   )
 }
 
