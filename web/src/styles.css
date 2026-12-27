@@ -109,3 +109,7 @@ body {
 .session button { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
 .session button:hover { border-color: var(--border-strong, #3a4150); }
 .loading { display: flex; align-items: center; justify-content: center; height: 100vh; color: var(--muted); font-size: 15px; }
+.role-chip { font-size: 11px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); }
+.role-chip.admin { color: #7ee2b8; border-color: #2f6b52; background: rgba(46,107,82,0.18); }
+.role-chip.member { color: #9ec1ff; border-color: #2f4a7a; background: rgba(47,74,122,0.18); }
+.create input:disabled { opacity: 0.6; cursor: not-allowed; }

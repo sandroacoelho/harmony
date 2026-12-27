@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from 'oidc-client-ts'
-import { authEnabled, currentUserName, initAuth, logout } from './auth'
+import { authEnabled, currentUserName, identityFromUser, initAuth, logout, type Identity } from './auth'
 import { connectEvents, createTask, listTasks, listWorkers } from './api'
 import type { Capability, Harness, Status, Task, WorkerInfo } from './types'
 
@@ -41,9 +41,15 @@ export default function App() {
   const [workers, setWorkers] = useState<WorkerInfo[]>([])
   const [mode, setMode] = useState<BoardMode>('kanban')
   const [connected, setConnected] = useState(false)
+  const identity = useMemo(() => identityFromUser(user), [user])
+  // Guard so the sign-in redirect callback runs exactly once. React StrictMode
+  // invokes effects twice in development, and exchanging the authorization code
+  // a second time fails ("code not valid"); the ref persists across the remount.
+  const authStarted = useRef(false)
 
   useEffect(() => {
-    if (!authEnabled) return
+    if (!authEnabled || authStarted.current) return
+    authStarted.current = true
     initAuth()
       .then((u) => {
         if (u) {
@@ -127,6 +133,12 @@ export default function App() {
         </div>
         {authEnabled && (
           <div className="session">
+            {identity && (
+              <span className={`role-chip ${identity.isAdmin ? 'admin' : 'member'}`}>
+                {identity.isAdmin ? 'admin' : identity.roles[0] ?? 'member'}
+                {!identity.isAdmin && identity.clients[0] ? ` · ${identity.clients[0]}` : ''}
+              </span>
+            )}
             <span className="muted">{currentUserName(user)}</span>
             <button onClick={() => logout()}>Sign out</button>
           </div>
@@ -155,7 +167,7 @@ export default function App() {
               </div>
             </div>
           ))}
-          <CreateTaskForm />
+          <CreateTaskForm identity={identity} />
         </aside>
 
         <main className="board">
@@ -193,9 +205,14 @@ function TaskCard({ task }: { task: Task }) {
   )
 }
 
-function CreateTaskForm() {
+function CreateTaskForm({ identity }: { identity: Identity | null }) {
+  // Members may only create tasks for their own client, so lock the field to it
+  // and mirror the API's rule in the UI; admins (and the open core profile) can
+  // target any client.
+  const memberClient = identity && !identity.isAdmin ? identity.clients[0] ?? '' : null
+  const clientLocked = memberClient !== null
   const [title, setTitle] = useState('')
-  const [client, setClient] = useState('acme')
+  const [client, setClient] = useState(memberClient ?? 'acme')
   const [harness, setHarness] = useState<Harness>('claude')
   const [repo, setRepo] = useState('github.com/acme/web')
   const [specialty, setSpecialty] = useState('frontend')
@@ -232,7 +249,13 @@ function CreateTaskForm() {
       <h2>New task</h2>
       <input placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
       <div className="row">
-        <input placeholder="Client" value={client} onChange={(e) => setClient(e.target.value)} />
+        <input
+          placeholder="Client"
+          value={client}
+          onChange={(e) => setClient(e.target.value)}
+          disabled={clientLocked}
+          title={clientLocked ? 'Members can only create tasks for their own client' : undefined}
+        />
         <select value={harness} onChange={(e) => setHarness(e.target.value as Harness)}>
           <option value="claude">claude</option>
           <option value="opencode">opencode</option>
