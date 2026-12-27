@@ -20,6 +20,39 @@ Keycloak (who you are)  →  OpenBao (what you may fetch, for how long)  →  wo
 operate) vs one realm per client (stronger isolation). Tracked in
 [`requirements.md`](requirements.md) §4.
 
+## Authorization — roles and per-client scope
+
+Authentication proves *who* the caller is; authorization decides *what* they may
+see and do. The API derives an identity from each verified token:
+
+- **Realm roles** come from the token's `realm_access.roles`.
+- **Client binding** comes from a `client` (single) or `clients` (list) claim,
+  populated from a Keycloak user attribute by a protocol mapper on the
+  `harmony-web` client.
+
+Enforcement:
+
+| Role | Tasks visible (`GET /api/tasks`, WebSocket) | Create (`POST /api/tasks`) |
+| --- | --- | --- |
+| `admin` | all clients | any client |
+| `member` | only their bound clients | only their bound clients (defaults to their client; `403` otherwise) |
+
+The WebSocket snapshot and every live `task` broadcast are filtered per
+connection, so a member never receives another client's updates even in real
+time. When the API runs without `HARMONY_OIDC_ISSUER` (core profile) there is no
+identity and all endpoints are open, unchanged.
+
+Demo users in the local realm (local-dev passwords only):
+
+| User | Password | Role | Client |
+| --- | --- | --- | --- |
+| `sandro` | `harmony` | `member` | `acme` |
+| `maria` | `harmony` | `admin` | — |
+
+For local testing the `harmony-web` client has direct access grants enabled, so
+a user token can be minted with a password grant; production should rely on the
+PKCE browser flow only.
+
 ## OpenBao — central credential registry
 
 - Open-source (MPL 2.0) fork of Vault; single Go binary, runs on ARM too.

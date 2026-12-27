@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
+	"github.com/sandroacoelho/harmony/api/internal/auth"
 	"github.com/sandroacoelho/harmony/pkg/task"
 )
 
@@ -29,18 +30,22 @@ type Store interface {
 
 // Hub broadcasts JSON messages to every connected WebSocket client. A single
 // mutex serializes writes, since a gorilla/websocket connection is not safe for
-// concurrent writers.
+// concurrent writers. Each connection carries an optional canSee predicate so a
+// member only receives task updates for the clients it may access; a nil
+// predicate (admin, or auth disabled) sees everything.
 type Hub struct {
 	mu      sync.Mutex
-	clients map[*websocket.Conn]struct{}
+	clients map[*websocket.Conn]func(clientID string) bool
 }
 
 // NewHub returns an empty hub.
-func NewHub() *Hub { return &Hub{clients: make(map[*websocket.Conn]struct{})} }
+func NewHub() *Hub {
+	return &Hub{clients: make(map[*websocket.Conn]func(string) bool)}
+}
 
-func (h *Hub) add(c *websocket.Conn) {
+func (h *Hub) add(c *websocket.Conn, canSee func(clientID string) bool) {
 	h.mu.Lock()
-	h.clients[c] = struct{}{}
+	h.clients[c] = canSee
 	h.mu.Unlock()
 }
 
@@ -51,15 +56,25 @@ func (h *Hub) remove(c *websocket.Conn) {
 	_ = c.Close()
 }
 
-// Broadcast sends {kind, payload} to all connected clients.
+// Broadcast sends {kind, payload} to connected clients. Task updates are only
+// delivered to connections whose canSee predicate admits the task's client.
 func (h *Hub) Broadcast(kind string, payload any) {
 	msg, err := json.Marshal(map[string]any{"kind": kind, "payload": payload})
 	if err != nil {
 		return
 	}
+	clientID, scoped := "", false
+	if kind == "task" {
+		if t, ok := payload.(task.Task); ok {
+			clientID, scoped = t.ClientID, true
+		}
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for c := range h.clients {
+	for c, canSee := range h.clients {
+		if scoped && canSee != nil && !canSee(clientID) {
+			continue
+		}
 		if err := c.WriteMessage(websocket.TextMessage, msg); err != nil {
 			delete(h.clients, c)
 			_ = c.Close()
@@ -67,10 +82,22 @@ func (h *Hub) Broadcast(kind string, payload any) {
 	}
 }
 
-// TokenVerifier validates an OIDC bearer token and returns its subject. A nil
-// verifier means authentication is disabled.
+// TokenVerifier validates an OIDC bearer token and returns the caller's
+// identity. A nil verifier means authentication is disabled.
 type TokenVerifier interface {
-	Verify(ctx context.Context, raw string) (string, error)
+	Verify(ctx context.Context, raw string) (*auth.Identity, error)
+}
+
+// ctxKey is the private type for context values set by this package.
+type ctxKey int
+
+const identityKey ctxKey = iota
+
+// identityFrom returns the authenticated identity stored by protect, or nil
+// when authentication is disabled.
+func identityFrom(r *http.Request) *auth.Identity {
+	id, _ := r.Context().Value(identityKey).(*auth.Identity)
+	return id
 }
 
 // Server wires the store, publisher and hub into HTTP handlers.
@@ -131,6 +158,18 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "harness, target_repository and instruction are required")
 		return
 	}
+	// For a non-admin caller, default the client to their own when omitted, then
+	// require that they may act on whichever client the task targets.
+	if id := identityFrom(r); id != nil && !id.IsAdmin() {
+		if req.ClientID == "" && len(id.Clients) > 0 {
+			req.ClientID = id.Clients[0]
+		}
+		if !id.CanAccessClient(req.ClientID) {
+			writeError(w, http.StatusForbidden, "not allowed to create tasks for client "+req.ClientID)
+			return
+		}
+		req.CreatedBy = id.Username
+	}
 	req = applyDefaults(req)
 
 	now := time.Now().UTC()
@@ -161,7 +200,17 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.store.ListTasks())
+	tasks := s.store.ListTasks()
+	if id := identityFrom(r); id != nil && !id.IsAdmin() {
+		visible := make([]task.Task, 0, len(tasks))
+		for _, t := range tasks {
+			if id.CanAccessClient(t.ClientID) {
+				visible = append(visible, t)
+			}
+		}
+		tasks = visible
+	}
+	writeJSON(w, http.StatusOK, tasks)
 }
 
 func (s *Server) listWorkers(w http.ResponseWriter, r *http.Request) {
@@ -173,11 +222,27 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	s.hub.add(conn)
+	// Members only see their own clients' tasks; admins (and auth-disabled) see all.
+	var canSee func(string) bool
+	if id := identityFrom(r); id != nil && !id.IsAdmin() {
+		canSee = id.CanAccessClient
+	}
+	s.hub.add(conn, canSee)
 	defer s.hub.remove(conn)
-	// Send a snapshot so a new client renders immediately.
+	// Send a snapshot so a new client renders immediately, scoped to what the
+	// caller may see.
+	tasks := s.store.ListTasks()
+	if canSee != nil {
+		visible := make([]task.Task, 0, len(tasks))
+		for _, t := range tasks {
+			if canSee(t.ClientID) {
+				visible = append(visible, t)
+			}
+		}
+		tasks = visible
+	}
 	_ = conn.WriteJSON(map[string]any{"kind": "snapshot", "payload": map[string]any{
-		"tasks":   s.store.ListTasks(),
+		"tasks":   tasks,
 		"workers": s.store.ListWorkers(),
 	}})
 	// Block until the client disconnects.
@@ -243,10 +308,12 @@ func (s *Server) protect(h http.HandlerFunc) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, "missing bearer token")
 			return
 		}
-		if _, err := s.verifier.Verify(r.Context(), raw); err != nil {
+		id, err := s.verifier.Verify(r.Context(), raw)
+		if err != nil {
 			writeError(w, http.StatusUnauthorized, "invalid token: "+err.Error())
 			return
 		}
+		r = r.WithContext(context.WithValue(r.Context(), identityKey, id))
 		h(w, r)
 	}
 }
