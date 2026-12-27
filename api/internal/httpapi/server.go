@@ -31,6 +31,7 @@ type Store interface {
 	ListClients() []board.Client
 	CreateBoard(board.Board) error
 	ListBoards() []board.Board
+	DeleteBoard(id string) error
 }
 
 // Hub broadcasts JSON messages to every connected WebSocket client. A single
@@ -75,7 +76,7 @@ func (h *Hub) Broadcast(kind string, payload any) {
 		if t, ok := payload.(task.Task); ok {
 			clientID, scoped = t.ClientID, true
 		}
-	case "board":
+	case "board", "board_deleted":
 		if b, ok := payload.(board.Board); ok {
 			clientID, scoped = b.ClientID, true
 		}
@@ -150,6 +151,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/clients", s.protect(s.createClient))
 	mux.HandleFunc("GET /api/boards", s.protect(s.listBoards))
 	mux.HandleFunc("POST /api/boards", s.protect(s.createBoard))
+	mux.HandleFunc("DELETE /api/boards/{id}", s.protect(s.deleteBoard))
 	mux.HandleFunc("GET /ws", s.protect(s.handleWS))
 	return s.withCORS(mux)
 }
@@ -356,6 +358,34 @@ func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
 	}
 	s.hub.Broadcast("board", b)
 	writeJSON(w, http.StatusCreated, b)
+}
+
+func (s *Server) deleteBoard(w http.ResponseWriter, r *http.Request) {
+	// Only admins may delete boards.
+	if caller := identityFrom(r); caller != nil && !caller.IsAdmin() {
+		writeError(w, http.StatusForbidden, "only admins can delete boards")
+		return
+	}
+	id := r.PathValue("id")
+	// Look the board up first so the deletion can be broadcast scoped to its client.
+	var deleted *board.Board
+	for _, b := range s.store.ListBoards() {
+		if b.ID == id {
+			bb := b
+			deleted = &bb
+			break
+		}
+	}
+	if deleted == nil {
+		writeError(w, http.StatusNotFound, "board not found")
+		return
+	}
+	if err := s.store.DeleteBoard(id); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not delete board: "+err.Error())
+		return
+	}
+	s.hub.Broadcast("board_deleted", *deleted)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // slug turns a display name into a lowercase, dash-separated identifier.

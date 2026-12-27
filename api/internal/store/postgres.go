@@ -139,6 +139,14 @@ func (s *PostgresStore) ListBoards() []board.Board {
 	return out
 }
 
+// DeleteBoard removes a board by id.
+func (s *PostgresStore) DeleteBoard(id string) error {
+	if _, err := s.pool.Exec(context.Background(), `DELETE FROM boards WHERE id = $1`, id); err != nil {
+		return fmt.Errorf("delete board: %w", err)
+	}
+	return nil
+}
+
 // CreateTask upserts a task.
 func (s *PostgresStore) CreateTask(t task.Task) error {
 	data, err := json.Marshal(t)

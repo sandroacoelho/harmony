@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from 'oidc-client-ts'
 import { authEnabled, currentUserName, identityFromUser, initAuth, logout, type Identity } from './auth'
-import { connectEvents, createBoard, createTask, listBoards, listClients, listTasks, listWorkers } from './api'
+import { connectEvents, createBoard, createTask, deleteBoard, listBoards, listClients, listTasks, listWorkers } from './api'
 import type { Board, BoardType, Capability, Client, Harness, Status, Task, WorkerInfo } from './types'
 
 const COLUMNS: { status: Status; label: string; scrumOnly?: boolean }[] = [
@@ -99,6 +99,10 @@ export default function App() {
         setWorkers(msg.payload)
       } else if (msg.kind === 'board') {
         setBoards((prev) => upsertById(prev, msg.payload))
+      } else if (msg.kind === 'board_deleted') {
+        const removed = msg.payload
+        setBoards((prev) => prev.filter((b) => b.id !== removed.id))
+        setSelectedBoardId((cur) => (cur === removed.id ? '' : cur))
       } else if (msg.kind === 'client') {
         setClients((prev) => upsertById(prev, msg.payload))
       }
@@ -146,6 +150,19 @@ export default function App() {
 
   const clientName = (id: string) => clients.find((c) => c.id === id)?.name ?? id
 
+  const onDeleteBoard = async () => {
+    if (!selectedBoard) return
+    if (!window.confirm(`Delete board "${selectedBoard.name}"? Its tasks are kept.`)) return
+    const removed = selectedBoard
+    try {
+      await deleteBoard(removed.id)
+      setBoards((prev) => prev.filter((b) => b.id !== removed.id))
+      setSelectedBoardId('')
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : 'failed to delete board')
+    }
+  }
+
   if (!ready) {
     return <div className="loading">Signing in…</div>
   }
@@ -177,6 +194,11 @@ export default function App() {
                 Scrum
               </button>
             </div>
+          )}
+          {selectedBoard && identity?.isAdmin && (
+            <button className="delete-board" onClick={onDeleteBoard} title="Delete this board (admin only)">
+              Delete board
+            </button>
           )}
         </div>
         {authEnabled && (

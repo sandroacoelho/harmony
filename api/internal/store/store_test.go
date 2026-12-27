@@ -84,6 +84,17 @@ func TestCatalogCreateAndUpsert(t *testing.T) {
 	if len(boards) != 1 || boards[0].Name != "Web v2" || boards[0].Type != board.TypeScrum {
 		t.Fatalf("upsert failed: %+v", boards)
 	}
+
+	// Delete removes it; deleting again is a no-op.
+	if err := s.DeleteBoard("b1"); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if len(s.ListBoards()) != 0 {
+		t.Fatalf("board not deleted")
+	}
+	if err := s.DeleteBoard("b1"); err != nil {
+		t.Fatalf("deleting missing board should be a no-op, got %v", err)
+	}
 }
 
 func TestSeedIdempotent(t *testing.T) {

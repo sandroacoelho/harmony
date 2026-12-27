@@ -121,3 +121,5 @@ body {
 .add-board { width: 100%; margin-top: 10px; background: var(--panel-2); color: var(--text); border: 1px dashed var(--border); border-radius: 6px; padding: 8px; font-size: 13px; cursor: pointer; }
 .add-board:hover { border-color: var(--accent, #6b8afd); }
 .create .ghost { background: transparent; border: 1px solid var(--border); }
+.delete-board { background: transparent; color: #f0a0a0; border: 1px solid #5a2f2f; border-radius: 6px; padding: 6px 10px; font-size: 13px; cursor: pointer; }
+.delete-board:hover { background: rgba(90,47,47,0.25); border-color: #7a3f3f; }

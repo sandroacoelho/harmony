@@ -60,11 +60,23 @@ export async function createBoard(input: CreateBoardInput): Promise<Board> {
   return res.json()
 }
 
+export async function deleteBoard(id: string): Promise<void> {
+  const res = await fetch(`${API_URL}/api/boards/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: await authHeaders(),
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.error ?? `deleteBoard: ${res.status}`)
+  }
+}
+
 export type WSMessage =
   | { kind: 'snapshot'; payload: { tasks: Task[]; workers: WorkerInfo[]; boards: Board[]; clients: Client[] } }
   | { kind: 'task'; payload: Task }
   | { kind: 'workers'; payload: WorkerInfo[] }
   | { kind: 'board'; payload: Board }
+  | { kind: 'board_deleted'; payload: Board }
   | { kind: 'client'; payload: Client }
 
 // connectEvents opens the WebSocket. The token travels as a query parameter

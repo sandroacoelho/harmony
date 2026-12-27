@@ -36,6 +36,16 @@ func (f *fakeStore) CreateBoard(b board.Board) error {
 	return nil
 }
 func (f *fakeStore) ListBoards() []board.Board { return f.boards }
+func (f *fakeStore) DeleteBoard(id string) error {
+	kept := f.boards[:0]
+	for _, b := range f.boards {
+		if b.ID != id {
+			kept = append(kept, b)
+		}
+	}
+	f.boards = kept
+	return nil
+}
 
 type fakePublisher struct{ published []task.Task }
 
@@ -147,6 +157,20 @@ func TestCreateClientAdminOnly(t *testing.T) {
 	}
 	if rr := do(t, h, http.MethodPost, "/api/clients", "admin", `{"name":"Initech"}`); rr.Code != http.StatusCreated {
 		t.Fatalf("admin creating client = %d, want 201", rr.Code)
+	}
+}
+
+func TestDeleteBoardAdminOnly(t *testing.T) {
+	h := newTestServer()
+
+	if rr := do(t, h, http.MethodDelete, "/api/boards/acme-web", "member-acme", ""); rr.Code != http.StatusForbidden {
+		t.Fatalf("member deleting board = %d, want 403", rr.Code)
+	}
+	if rr := do(t, h, http.MethodDelete, "/api/boards/does-not-exist", "admin", ""); rr.Code != http.StatusNotFound {
+		t.Fatalf("admin deleting missing board = %d, want 404", rr.Code)
+	}
+	if rr := do(t, h, http.MethodDelete, "/api/boards/acme-web", "admin", ""); rr.Code != http.StatusNoContent {
+		t.Fatalf("admin deleting board = %d, want 204", rr.Code)
 	}
 }
 

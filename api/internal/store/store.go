@@ -22,6 +22,7 @@ type Store interface {
 	ListClients() []board.Client
 	CreateBoard(board.Board) error
 	ListBoards() []board.Board
+	DeleteBoard(id string) error
 }
 
 // Seed upserts the demo catalog (clients and boards) so a fresh install has
@@ -169,6 +170,14 @@ func (s *MemoryStore) ListBoards() []board.Board {
 		return out[i].Name < out[j].Name
 	})
 	return out
+}
+
+// DeleteBoard removes a board; deleting an unknown board is a no-op.
+func (s *MemoryStore) DeleteBoard(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.boards, id)
+	return nil
 }
 
 // CreateTask stores a new task.
