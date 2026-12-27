@@ -1,0 +1,54 @@
+name: Build worker
+
+# Build the worker as static Linux binaries. Every run uploads them as
+# downloadable artifacts; pushing a version tag (vX.Y.Z) also attaches them to
+# the matching GitHub Release so they can be downloaded by URL.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: worker ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - goarch: amd64
+            name: linux-amd64 # Ubuntu / x86-64 laptops
+          - goarch: arm64
+            name: linux-arm64 # Raspberry Pi (64-bit)
+          - goarch: arm
+            goarm: "7"
+            name: linux-armv7 # Raspberry Pi (32-bit)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags "-s -w" \
+            -o "dist/harmony-worker-${{ matrix.name }}" ./worker
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: harmony-worker-${{ matrix.name }}
+          path: dist/harmony-worker-${{ matrix.name }}
+          if-no-files-found: error
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/harmony-worker-${{ matrix.name }}

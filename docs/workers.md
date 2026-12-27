@@ -91,9 +91,34 @@ Portability rules in the code:
 
 The binary is identical across all three; only the service definition differs.
 
+## Prebuilt Linux binaries
+
+The [`Build worker`](../.github/workflows/release-worker.yml) GitHub Action
+compiles static Linux binaries (no runtime dependencies) for:
+
+| File                          | Target                       |
+|-------------------------------|------------------------------|
+| `harmony-worker-linux-amd64`  | Ubuntu / x86-64 laptops      |
+| `harmony-worker-linux-arm64`  | Raspberry Pi (64-bit OS)     |
+| `harmony-worker-linux-armv7`  | Raspberry Pi (32-bit OS)     |
+
+- **Every run** uploads them as artifacts, downloadable from the workflow run
+  page (Actions tab). Trigger one manually via *Run workflow*.
+- **Tagging a release** (`git tag v0.1.0 && git push origin v0.1.0`) also attaches
+  them to the GitHub Release, downloadable by URL.
+
+Run one on a machine:
+
+```bash
+chmod +x harmony-worker-linux-arm64
+HARMONY_AMQP_URL=amqp://harmony:harmony@<host>:5672/ \
+HARMONY_CAPABILITIES=harness=claude,client=acme \
+./harmony-worker-linux-arm64
+```
+
 ## Recruiting a new machine
 
-1. Copy the matching worker binary to the machine.
+1. Copy the matching worker binary to the machine (or download it, above).
 2. Provide its identity (Keycloak machine credentials) and broker URL.
 3. Start it. It self-registers, binds, and begins consuming work it is capable
    of. Nothing else changes.
