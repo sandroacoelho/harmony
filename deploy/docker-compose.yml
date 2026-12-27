@@ -39,6 +39,12 @@ services:
       HARMONY_WORKER_NAME: worker-compose
       HARMONY_CAPABILITIES: harness=claude,harness=opencode,harness=codex,client=acme
       HARMONY_SIMULATE: "true"
+      # OpenBao credential registry. Disabled by default so the core profile runs
+      # without it. Enable with: HARMONY_OPENBAO_ENABLED=true docker compose --profile full up -d
+      HARMONY_OPENBAO_ENABLED: "${HARMONY_OPENBAO_ENABLED:-false}"
+      HARMONY_OPENBAO_ADDR: http://openbao:8200
+      HARMONY_OPENBAO_TOKEN: harmony
+      HARMONY_OPENBAO_KV_MOUNT: secret
     depends_on:
       rabbitmq:
         condition: service_healthy

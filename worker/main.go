@@ -16,6 +16,7 @@ import (
 	"github.com/sandroacoelho/harmony/pkg/mq"
 	"github.com/sandroacoelho/harmony/pkg/task"
 	"github.com/sandroacoelho/harmony/worker/internal/runner"
+	"github.com/sandroacoelho/harmony/worker/internal/vault"
 )
 
 func main() {
@@ -55,14 +56,28 @@ func main() {
 	}
 
 	run := runner.Runner{Simulate: simulate}
+	vc := newVault()
 	for d := range tasks {
-		handle(broker, name, capSet, run, d)
+		handle(broker, name, capSet, run, vc, d)
 	}
+}
+
+// newVault builds the OpenBao client when the integration is enabled, otherwise
+// returns nil (the worker then runs without fetching credentials).
+func newVault() *vault.Client {
+	if env("HARMONY_OPENBAO_ENABLED", "false") != "true" {
+		return nil
+	}
+	addr := env("HARMONY_OPENBAO_ADDR", "http://localhost:8200")
+	token := env("HARMONY_OPENBAO_TOKEN", "")
+	mount := env("HARMONY_OPENBAO_KV_MOUNT", "secret")
+	log.Printf("OpenBao integration enabled (addr=%s mount=%s)", addr, mount)
+	return vault.New(addr, token, mount)
 }
 
 // handle validates capabilities, then either rejects/requeues the task or runs
 // it, reporting events throughout.
-func handle(b *mq.Broker, name string, capSet task.CapabilitySet, run runner.Runner, d mq.TaskDelivery) {
+func handle(b *mq.Broker, name string, capSet task.CapabilitySet, run runner.Runner, vc *vault.Client, d mq.TaskDelivery) {
 	ctx := context.Background()
 	t := d.Task
 
@@ -85,7 +100,28 @@ func handle(b *mq.Broker, name string, capSet task.CapabilitySet, run runner.Run
 	log.Printf("task %s started", shortID(t.ID))
 	_ = b.PublishEvent(ctx, task.Event{Type: task.EventStarted, TaskID: t.ID, Worker: name, Status: task.StatusInProgress, At: time.Now()})
 
-	res, err := run.Run(ctx, t, func(line string) {
+	// Fetch client-scoped credentials from the registry before executing. The
+	// worker is capable (harness matches) but cannot run without them, so a
+	// fetch failure is a task failure, not a capability rejection.
+	var creds map[string]string
+	if vc != nil {
+		cr, err := vc.FetchClientCredentials(ctx, t.ClientID)
+		if err != nil {
+			log.Printf("task %s failed: credential fetch: %v", shortID(t.ID), err)
+			_ = b.PublishEvent(ctx, task.Event{Type: task.EventFailed, TaskID: t.ID, Worker: name, Status: task.StatusFailed, Message: "credential fetch failed: " + err.Error(), At: time.Now()})
+			_ = d.Ack()
+			return
+		}
+		creds = cr.Values
+		msg := fmt.Sprintf("fetched %d credential(s) %v for client %q from OpenBao", len(creds), cr.Keys(), t.ClientID)
+		if cr.LeaseDuration > 0 {
+			msg += fmt.Sprintf(" (lease %ds)", cr.LeaseDuration)
+		}
+		log.Printf("task %s: %s", shortID(t.ID), msg)
+		_ = b.PublishEvent(ctx, task.Event{Type: task.EventProgress, TaskID: t.ID, Worker: name, Message: msg, At: time.Now()})
+	}
+
+	res, err := run.Run(ctx, t, creds, func(line string) {
 		_ = b.PublishEvent(ctx, task.Event{Type: task.EventProgress, TaskID: t.ID, Worker: name, Message: line, At: time.Now()})
 	})
 	if err != nil {

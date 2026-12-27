@@ -18,8 +18,11 @@ type Runner struct {
 }
 
 // Run executes the task, reporting each step through the progress callback, and
-// returns a result on success.
-func (r Runner) Run(ctx context.Context, t task.Task, progress func(line string)) (task.Result, error) {
+// returns a result on success. creds holds the client-scoped credentials fetched
+// from the registry; a real runner injects them into the harness environment,
+// while the simulated runner only reports how many were supplied (never their
+// values).
+func (r Runner) Run(ctx context.Context, t task.Task, creds map[string]string, progress func(line string)) (task.Result, error) {
 	if !r.Simulate {
 		// A real harness invocation is the next increment. Until then, be honest
 		// rather than pretend to run one.
@@ -28,6 +31,7 @@ func (r Runner) Run(ctx context.Context, t task.Task, progress func(line string)
 
 	steps := []string{
 		fmt.Sprintf("preparing workspace for %s", t.TargetRepository),
+		fmt.Sprintf("injecting %d credential(s) into environment", len(creds)),
 		fmt.Sprintf("invoking %s harness", t.Harness),
 		"applying changes from instruction",
 		"running checks",

@@ -33,6 +33,29 @@ operate) vs one realm per client (stronger isolation). Tracked in
   everywhere without touching each machine.
 - **Audit**: every credential fetch (who, when, which task) is logged.
 
+## Worker integration (status)
+
+The worker fetches a client-scoped credential from OpenBao just before running a
+task, from the KV v2 path `secret/data/harmony/<client>`. If the path is missing
+the task fails (the worker is capable but cannot run without credentials) rather
+than running blind. Secret values are never logged or placed in task payloads —
+only the credential names are reported.
+
+This increment authenticates with a token (the dev root token locally). The
+**next step** is to switch to the JWT/OIDC auth method so the worker presents its
+Keycloak machine identity and OpenBao issues a short-lived, per-client token.
+
+Enable it locally and provision a demo credential:
+
+```bash
+cd deploy
+# seed a credential for client "acme"
+docker compose exec -e BAO_ADDR=http://127.0.0.1:8200 -e BAO_TOKEN=harmony \
+  openbao bao kv put secret/harmony/acme github_token=ghp_demo api_key=demo
+# run the stack with the worker reading from OpenBao
+HARMONY_OPENBAO_ENABLED=true docker compose --profile full up -d --build
+```
+
 ## Invariants
 
 1. **No secret in a task payload.** A task references *which* credential/scope it
