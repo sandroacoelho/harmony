@@ -86,3 +86,13 @@ cd web && npm install && npm run dev
 
 Environment variables are documented in each component's `main.go` and in
 [`.env.example`](../.env.example).
+
+## Tests
+
+```bash
+go test ./...
+```
+
+Unit tests cover the store (task lifecycle, worker events, catalog, seed),
+the identity/authorization rules, and the API's role- and client-scoping
+(`httptest`), plus the task/board helpers.

@@ -1,0 +1,164 @@
+package httpapi_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/sandroacoelho/harmony/api/internal/auth"
+	"github.com/sandroacoelho/harmony/api/internal/httpapi"
+	"github.com/sandroacoelho/harmony/pkg/board"
+	"github.com/sandroacoelho/harmony/pkg/task"
+)
+
+type fakeStore struct {
+	tasks         []task.Task
+	boards        []board.Board
+	clients       []board.Client
+	createdTasks  []task.Task
+	createdBoards []board.Board
+}
+
+func (f *fakeStore) CreateTask(t task.Task) error {
+	f.createdTasks = append(f.createdTasks, t)
+	return nil
+}
+func (f *fakeStore) ListTasks() []task.Task            { return f.tasks }
+func (f *fakeStore) ListWorkers() []task.WorkerInfo    { return nil }
+func (f *fakeStore) CreateClient(c board.Client) error { f.clients = append(f.clients, c); return nil }
+func (f *fakeStore) ListClients() []board.Client       { return f.clients }
+func (f *fakeStore) CreateBoard(b board.Board) error {
+	f.createdBoards = append(f.createdBoards, b)
+	return nil
+}
+func (f *fakeStore) ListBoards() []board.Board { return f.boards }
+
+type fakePublisher struct{ published []task.Task }
+
+func (f *fakePublisher) PublishTask(_ context.Context, t task.Task) error {
+	f.published = append(f.published, t)
+	return nil
+}
+
+type fakeVerifier struct{ byToken map[string]*auth.Identity }
+
+func (f *fakeVerifier) Verify(_ context.Context, raw string) (*auth.Identity, error) {
+	if id, ok := f.byToken[raw]; ok {
+		return id, nil
+	}
+	return nil, errors.New("invalid token")
+}
+
+func newTestServer() http.Handler {
+	store := &fakeStore{
+		tasks:   []task.Task{{ID: "1", ClientID: "acme"}, {ID: "2", ClientID: "globex"}},
+		clients: []board.Client{{ID: "acme"}, {ID: "globex"}},
+		boards:  []board.Board{{ID: "acme-web", ClientID: "acme"}, {ID: "globex-main", ClientID: "globex"}},
+	}
+	ver := &fakeVerifier{byToken: map[string]*auth.Identity{
+		"member-acme": {Username: "sandro", Roles: []string{"member"}, Clients: []string{"acme"}},
+		"admin":       {Username: "maria", Roles: []string{"admin"}},
+	}}
+	return httpapi.New(store, &fakePublisher{}, httpapi.NewHub(), []string{"*"}, ver).Routes()
+}
+
+func do(t *testing.T, h http.Handler, method, path, token, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	return rr
+}
+
+func TestHealthzOpen(t *testing.T) {
+	if rr := do(t, newTestServer(), http.MethodGet, "/healthz", "", ""); rr.Code != http.StatusOK {
+		t.Fatalf("healthz = %d, want 200", rr.Code)
+	}
+}
+
+func TestTasksRequireToken(t *testing.T) {
+	if rr := do(t, newTestServer(), http.MethodGet, "/api/tasks", "", ""); rr.Code != http.StatusUnauthorized {
+		t.Fatalf("no token = %d, want 401", rr.Code)
+	}
+	if rr := do(t, newTestServer(), http.MethodGet, "/api/tasks", "bogus", ""); rr.Code != http.StatusUnauthorized {
+		t.Fatalf("bad token = %d, want 401", rr.Code)
+	}
+}
+
+func TestListTasksScopedByClient(t *testing.T) {
+	h := newTestServer()
+
+	rr := do(t, h, http.MethodGet, "/api/tasks", "member-acme", "")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("member tasks = %d", rr.Code)
+	}
+	var memberTasks []task.Task
+	_ = json.Unmarshal(rr.Body.Bytes(), &memberTasks)
+	if len(memberTasks) != 1 || memberTasks[0].ClientID != "acme" {
+		t.Fatalf("member should see only acme tasks, got %+v", memberTasks)
+	}
+
+	rr = do(t, h, http.MethodGet, "/api/tasks", "admin", "")
+	var adminTasks []task.Task
+	_ = json.Unmarshal(rr.Body.Bytes(), &adminTasks)
+	if len(adminTasks) != 2 {
+		t.Fatalf("admin should see all tasks, got %d", len(adminTasks))
+	}
+}
+
+func TestCreateTaskClientAuthorization(t *testing.T) {
+	h := newTestServer()
+	body := func(client string) string {
+		return `{"client_id":"` + client + `","harness":"claude","target_repository":"r","instruction":"i"}`
+	}
+
+	if rr := do(t, h, http.MethodPost, "/api/tasks", "member-acme", body("globex")); rr.Code != http.StatusForbidden {
+		t.Fatalf("member creating for globex = %d, want 403", rr.Code)
+	}
+	if rr := do(t, h, http.MethodPost, "/api/tasks", "member-acme", body("acme")); rr.Code != http.StatusCreated {
+		t.Fatalf("member creating for acme = %d, want 201", rr.Code)
+	}
+}
+
+func TestListBoardsScopedByClient(t *testing.T) {
+	h := newTestServer()
+	rr := do(t, h, http.MethodGet, "/api/boards", "member-acme", "")
+	var boards []board.Board
+	_ = json.Unmarshal(rr.Body.Bytes(), &boards)
+	if len(boards) != 1 || boards[0].ClientID != "acme" {
+		t.Fatalf("member should see only acme boards, got %+v", boards)
+	}
+}
+
+func TestCreateClientAdminOnly(t *testing.T) {
+	h := newTestServer()
+	if rr := do(t, h, http.MethodPost, "/api/clients", "member-acme", `{"name":"Nope"}`); rr.Code != http.StatusForbidden {
+		t.Fatalf("member creating client = %d, want 403", rr.Code)
+	}
+	if rr := do(t, h, http.MethodPost, "/api/clients", "admin", `{"name":"Initech"}`); rr.Code != http.StatusCreated {
+		t.Fatalf("admin creating client = %d, want 201", rr.Code)
+	}
+}
+
+func TestCreateBoardValidation(t *testing.T) {
+	h := newTestServer()
+	if rr := do(t, h, http.MethodPost, "/api/boards", "member-acme", `{"name":"Bad","type":"waterfall"}`); rr.Code != http.StatusBadRequest {
+		t.Fatalf("invalid board type = %d, want 400", rr.Code)
+	}
+	if rr := do(t, h, http.MethodPost, "/api/boards", "member-acme", `{"name":"Good","type":"scrum"}`); rr.Code != http.StatusCreated {
+		t.Fatalf("valid board = %d, want 201", rr.Code)
+	}
+	if rr := do(t, h, http.MethodPost, "/api/boards", "member-acme", `{"client_id":"globex","name":"X","type":"kanban"}`); rr.Code != http.StatusForbidden {
+		t.Fatalf("member board for globex = %d, want 403", rr.Code)
+	}
+}
