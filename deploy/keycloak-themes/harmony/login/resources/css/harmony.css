@@ -1,0 +1,195 @@
+/* Harmony sign-in — mirrors the app's cool-paper + gold brand so the login is
+   unmistakably part of the same product. Layered over the stock keycloak theme;
+   rules target that theme's PatternFly markup. */
+
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap');
+
+:root {
+  --paper: #f4f4f1;
+  --surface: #ffffff;
+  --ink: #1b1a15;
+  --ink-2: #5e5c52;
+  --ink-3: #8e8b7d;
+  --line: #e7e5dd;
+  --line-2: #d6d3c7;
+  --gold: #c9a227;
+  --gold-bright: #e6c64e;
+  --gold-deep: #86690f;
+  --gold-wash: #fbf4da;
+  --danger: #be4a2e;
+  --danger-wash: #fbf1ee;
+  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-ui: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+/* ---- Page: cool paper, centered, no PatternFly photo background ---- */
+html.login-pf,
+html.login-pf body {
+  background: var(--paper) !important;
+}
+body {
+  font-family: var(--font-ui);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+.login-pf-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 32px 16px;
+  background: var(--paper);
+}
+
+/* ---- Header: logo mark above the wordmark ---- */
+#kc-header {
+  width: 100%;
+  max-width: 416px;
+  margin: 0;
+  padding: 0;
+}
+#kc-header-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 0 0 22px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 26px;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  color: var(--ink);
+  text-indent: 0;
+  text-shadow: none;
+  text-transform: none;
+  background: none;
+  white-space: normal;
+}
+#kc-header-wrapper::before {
+  content: "";
+  width: 46px;
+  height: 54px;
+  background: url('../img/harmony-mark.png') center / contain no-repeat;
+}
+
+/* ---- Card ---- */
+.card-pf {
+  width: 100%;
+  max-width: 416px;
+  margin: 0;
+  padding: 30px 30px 26px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--gold);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(27, 26, 21, 0.04), 0 14px 34px -14px rgba(27, 26, 21, 0.14);
+}
+
+#kc-page-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 18px;
+  color: var(--ink);
+  margin: 0 0 18px;
+  text-align: center;
+}
+
+/* ---- Form fields ---- */
+.pf-c-form__label,
+label {
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+input.pf-c-form-control,
+.pf-c-form-control,
+#username,
+#password {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: 9px;
+  padding: 10px 12px;
+  height: auto;
+  box-shadow: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+input.pf-c-form-control:focus,
+.pf-c-form-control:focus,
+#username:focus,
+#password:focus {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px var(--gold-wash);
+  outline: none;
+}
+.pf-c-form-control::placeholder { color: var(--ink-3); }
+
+/* Password reveal button sits inside an input group */
+.pf-c-input-group { border-radius: 9px; }
+.pf-c-button.pf-m-control {
+  border: 1px solid var(--line-2);
+  border-left: none;
+  background: var(--surface);
+  color: var(--ink-3);
+  border-radius: 0 9px 9px 0;
+}
+.pf-c-button.pf-m-control:hover { color: var(--ink); }
+
+/* ---- Primary button ---- */
+.pf-c-button.pf-m-primary,
+#kc-login,
+input[type="submit"].pf-c-button {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  background: var(--gold);
+  border: 1px solid var(--gold-deep);
+  border-radius: 9px;
+  padding: 11px 16px;
+  box-shadow: none;
+  transition: background 0.15s, transform 0.02s;
+}
+.pf-c-button.pf-m-primary:hover,
+#kc-login:hover { background: var(--gold-bright); }
+.pf-c-button.pf-m-primary:active,
+#kc-login:active { transform: translateY(1px); }
+
+/* ---- Checkbox (remember me) ---- */
+.pf-c-check__label,
+#kc-form-options label {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.pf-c-check__input { accent-color: var(--gold); }
+
+/* ---- Links ---- */
+a,
+a:visited { color: var(--gold-deep); text-decoration: none; }
+a:hover { color: var(--ink); text-decoration: underline; }
+
+/* ---- Alerts / feedback ---- */
+.pf-c-alert.pf-m-error,
+.alert-error {
+  background: var(--danger-wash);
+  border: 1px solid #f0d6cd;
+  border-radius: 9px;
+  color: var(--danger);
+}
+.pf-c-alert.pf-m-success { border-radius: 9px; }
+
+/* ---- Footer (register / reset links) ---- */
+#kc-info-wrapper,
+#kc-registration,
+#kc-form-options { font-size: 13px; color: var(--ink-3); }
+
+@media (max-width: 480px) {
+  .card-pf { padding: 24px 20px 22px; border-radius: 14px; }
+  #kc-header-wrapper { font-size: 23px; }
+}

@@ -1,6 +1,9 @@
 {
   "realm": "harmony",
   "enabled": true,
+  "displayName": "Harmony",
+  "displayNameHtml": "Harmony",
+  "loginTheme": "harmony",
   "roles": {
     "realm": [
       { "name": "admin", "description": "Full access across clients" },
