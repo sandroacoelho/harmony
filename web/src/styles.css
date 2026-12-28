@@ -310,6 +310,59 @@ button { font-family: inherit; }
   border: 1px solid #ecdfab; border-radius: 5px; padding: 1px 7px;
 }
 
+.card.clickable { cursor: pointer; }
+.card.clickable:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.note-count { margin-top: 6px; font-size: 11px; color: var(--ink-3); }
+
+/* ---------- Task detail drawer ---------- */
+.drawer.detail { width: 480px; }
+.detail-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.detail-title h2 { font-family: var(--font-display); font-weight: 600; font-size: 17px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.status-badge {
+  font-family: var(--font-display); font-size: 11px; font-weight: 500;
+  padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+  border: 1px solid var(--line-2); color: var(--ink-2);
+}
+.status-badge.st-backlog { color: var(--st-backlog); border-color: #ddd9cc; }
+.status-badge.st-queued { color: var(--st-queued); border-color: #cdd5ec; background: #f5f7fd; }
+.status-badge.st-in_progress, .status-badge.st-assigned { color: var(--gold-deep); border-color: #e7d79b; background: var(--gold-wash); }
+.status-badge.st-review { color: var(--st-review); border-color: #d9cbe8; background: #faf6fd; }
+.status-badge.st-done { color: var(--st-done); border-color: #bfe0cd; background: #f1f9f4; }
+.status-badge.st-blocked, .status-badge.st-failed { color: var(--st-blocked); border-color: #f0d6cd; background: #fbf1ee; }
+
+.detail-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin: 0 0 4px; }
+.detail-meta > div { min-width: 0; }
+.detail-meta > div.wide { grid-column: 1 / -1; }
+.detail-meta dt { font-size: 11px; color: var(--ink-3); margin-bottom: 2px; }
+.detail-meta dd { margin: 0; font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
+.detail-meta dd.mono { font-family: var(--font-mono); font-size: 12.5px; }
+.detail-meta a { color: var(--gold-deep); }
+
+.detail-section { border-top: 1px solid var(--line); padding-top: 14px; }
+.detail-section h3 { font-family: var(--font-display); font-weight: 600; font-size: 14px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+.muted-count { font-size: 12px; color: var(--ink-3); font-family: var(--font-ui); font-weight: 400; }
+.detail-instruction { margin: 0; font-size: 13.5px; color: var(--ink-2); white-space: pre-wrap; line-height: 1.55; }
+
+.notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.note { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; background: var(--surface); }
+.note-worker { background: var(--gold-wash); border-color: #ecdfab; }
+.note-head { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+.note-kind {
+  font-family: var(--font-display); font-size: 10.5px; font-weight: 500;
+  padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--ink-2);
+}
+.note-kind.worker { color: var(--gold-deep); border-color: #e7d79b; background: #fff; }
+.note-kind.user { color: var(--st-queued); border-color: #cdd5ec; }
+.note-author { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.note-time { margin-left: auto; font-size: 11.5px; color: var(--ink-3); }
+.note-body { font-size: 13px; color: var(--ink); white-space: pre-wrap; line-height: 1.5; overflow-wrap: anywhere; }
+.note-worker .note-body { font-family: var(--font-mono); font-size: 12px; }
+
+.detail-foot { flex-direction: column; align-items: stretch; gap: 8px; }
+.detail-foot textarea { min-height: 54px; }
+.detail-foot .btn-primary { justify-content: center; }
+
 /* ---------- Drawer (new task) ---------- */
 .overlay {
   position: fixed; inset: 0;

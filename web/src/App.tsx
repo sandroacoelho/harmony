@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from 'oidc-client-ts'
 import { authEnabled, currentUserName, identityFromUser, initAuth, logout, type Identity } from './auth'
-import { connectEvents, createBoard, createClient, createTask, deleteBoard, listBoards, listClients, listTasks, listWorkers } from './api'
+import { addNote, connectEvents, createBoard, createClient, createTask, deleteBoard, listBoards, listClients, listTasks, listWorkers } from './api'
 import type { Board, BoardType, Capability, Client, Harness, Status, Task, WorkerInfo } from './types'
 
 const MARK = '/harmony-mark.png'
@@ -55,6 +55,7 @@ export default function App() {
   const [fallbackMode, setFallbackMode] = useState<BoardType>('kanban')
   const [connected, setConnected] = useState(false)
   const [taskOpen, setTaskOpen] = useState(false)
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null)
   const identity = useMemo(() => identityFromUser(user), [user])
   // Guard so the sign-in redirect callback runs exactly once. React StrictMode
   // invokes effects twice in development, and exchanging the authorization code
@@ -294,7 +295,7 @@ export default function App() {
                   {items.length === 0 ? (
                     <p className="col-empty">{c.empty}</p>
                   ) : (
-                    items.map((t) => <TaskCard key={t.id} task={t} />)
+                    items.map((t) => <TaskCard key={t.id} task={t} onOpen={() => setOpenTaskId(t.id)} />)
                   )}
                 </div>
               </section>
@@ -310,13 +311,34 @@ export default function App() {
           onClose={() => setTaskOpen(false)}
         />
       )}
+
+      {openTaskId && tasks[openTaskId] && (
+        <TaskDetailDrawer
+          task={tasks[openTaskId]}
+          clientLabel={clientName(tasks[openTaskId].client_id)}
+          boardLabel={boards.find((b) => b.id === tasks[openTaskId].board_id)?.name ?? tasks[openTaskId].board_id}
+          onClose={() => setOpenTaskId(null)}
+        />
+      )}
     </div>
   )
 }
 
-function TaskCard({ task }: { task: Task }) {
+function TaskCard({ task, onOpen }: { task: Task; onOpen: () => void }) {
+  const noteCount = task.notes?.length ?? 0
   return (
-    <article className={`card card-${task.status}`}>
+    <article
+      className={`card card-${task.status} clickable`}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          onOpen()
+        }
+      }}
+      role="button"
+      tabIndex={0}
+    >
       <div className="title">{task.title || task.instruction.slice(0, 60) || 'Untitled task'}</div>
       <div className="meta">
         <span className="pill">{task.harness}</span>
@@ -326,7 +348,136 @@ function TaskCard({ task }: { task: Task }) {
       {task.assigned_worker && <div className="worker-ref">→ {task.assigned_worker}</div>}
       {task.rejection_count > 0 && <div className="reject">rejected ×{task.rejection_count}</div>}
       {task.result?.branch && <div className="branch">{task.result.branch}</div>}
+      {noteCount > 0 && <div className="note-count">{noteCount} {noteCount === 1 ? 'note' : 'notes'}</div>}
     </article>
+  )
+}
+
+const STATUS_LABEL: Record<Status, string> = {
+  backlog: 'Backlog',
+  queued: 'Queued',
+  assigned: 'Assigned',
+  in_progress: 'In progress',
+  review: 'Review',
+  done: 'Done',
+  blocked: 'Blocked',
+  failed: 'Failed',
+}
+
+function formatTime(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+function TaskDetailDrawer({
+  task,
+  clientLabel,
+  boardLabel,
+  onClose,
+}: {
+  task: Task
+  clientLabel: string
+  boardLabel: string
+  onClose: () => void
+}) {
+  const [body, setBody] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const notes = task.notes ?? []
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    const text = body.trim()
+    if (!text) return
+    setBusy(true)
+    setError('')
+    try {
+      await addNote(task.id, text)
+      setBody('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not add the note.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <section className="drawer detail">
+        <div className="drawer-head">
+          <div className="detail-title">
+            <span className={`status-badge st-${task.status}`}>{STATUS_LABEL[task.status]}</span>
+            <h2>{task.title || 'Untitled task'}</h2>
+          </div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">✕</button>
+        </div>
+
+        <div className="drawer-body">
+          <dl className="detail-meta">
+            <div><dt>Company</dt><dd>{clientLabel}</dd></div>
+            <div><dt>Board</dt><dd>{boardLabel}</dd></div>
+            <div><dt>Harness</dt><dd>{task.harness}</dd></div>
+            <div><dt>Specialty</dt><dd>{task.specialty || '—'}</dd></div>
+            <div className="wide"><dt>Repository</dt><dd className="mono">{task.target_repository}</dd></div>
+            {task.assigned_worker && <div><dt>Worker</dt><dd>{task.assigned_worker}</dd></div>}
+            {task.created_by && <div><dt>Created by</dt><dd>{task.created_by}</dd></div>}
+            {task.result?.branch && <div><dt>Branch</dt><dd className="mono">{task.result.branch}</dd></div>}
+            {task.result?.pr_url && (
+              <div className="wide"><dt>Pull request</dt><dd><a href={task.result.pr_url} target="_blank" rel="noreferrer">{task.result.pr_url}</a></dd></div>
+            )}
+          </dl>
+
+          {task.instruction && (
+            <div className="detail-section">
+              <h3>Instruction</h3>
+              <p className="detail-instruction">{task.instruction}</p>
+            </div>
+          )}
+
+          <div className="detail-section">
+            <h3>Activity {notes.length > 0 && <span className="muted-count">{notes.length}</span>}</h3>
+            {notes.length === 0 ? (
+              <p className="col-empty">No observations yet. Add the first one below.</p>
+            ) : (
+              <ul className="notes">
+                {notes.map((n) => (
+                  <li key={n.id} className={`note note-${n.kind}`}>
+                    <div className="note-head">
+                      <span className={`note-kind ${n.kind}`}>{n.kind === 'worker' ? 'Worker' : 'Observation'}</span>
+                      <span className="note-author">{n.author}</span>
+                      <span className="note-time">{formatTime(n.at)}</span>
+                    </div>
+                    <div className="note-body">{n.body}</div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+
+        <form className="drawer-foot detail-foot" onSubmit={submit}>
+          <textarea
+            placeholder="Add an observation…"
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            rows={2}
+          />
+          {error && <div className="form-error">{error}</div>}
+          <button type="submit" className="btn-primary" disabled={busy || !body.trim()}>
+            {busy ? 'Adding…' : 'Add observation'}
+          </button>
+        </form>
+      </section>
+    </div>
   )
 }
 

@@ -25,6 +25,16 @@ export interface Result {
   log?: string
 }
 
+export type NoteKind = 'user' | 'worker'
+
+export interface Note {
+  id: string
+  author: string
+  kind: NoteKind
+  body: string
+  at: string
+}
+
 export interface Task {
   id: string
   client_id: string
@@ -39,6 +49,7 @@ export interface Task {
   status: Status
   assigned_worker?: string
   result?: Result
+  notes?: Note[]
   rejection_count: number
   created_by: string
   created_at: string

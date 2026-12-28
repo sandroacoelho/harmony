@@ -26,6 +26,7 @@ type Publisher interface {
 type Store interface {
 	CreateTask(task.Task) error
 	ListTasks() []task.Task
+	ApplyEvent(task.Event) (task.Task, bool)
 	ListWorkers() []task.WorkerInfo
 	CreateClient(board.Client) error
 	ListClients() []board.Client
@@ -146,6 +147,7 @@ func (s *Server) Routes() http.Handler {
 	})
 	mux.HandleFunc("GET /api/tasks", s.protect(s.listTasks))
 	mux.HandleFunc("POST /api/tasks", s.protect(s.createTask))
+	mux.HandleFunc("POST /api/tasks/{id}/notes", s.protect(s.addTaskNote))
 	mux.HandleFunc("GET /api/workers", s.protect(s.listWorkers))
 	mux.HandleFunc("GET /api/clients", s.protect(s.listClients))
 	mux.HandleFunc("POST /api/clients", s.protect(s.createClient))
@@ -217,6 +219,57 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.pub.PublishTask(r.Context(), t); err != nil {
 		writeError(w, http.StatusBadGateway, "could not publish task: "+err.Error())
+		return
+	}
+	s.hub.Broadcast("task", t)
+	writeJSON(w, http.StatusCreated, t)
+}
+
+type addNoteRequest struct {
+	Body string `json:"body"`
+}
+
+// addTaskNote appends a person's observation to a task. Workers add their own
+// notes over the event stream; this is the human side.
+func (s *Server) addTaskNote(w http.ResponseWriter, r *http.Request) {
+	taskID := r.PathValue("id")
+	var req addNoteRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	req.Body = strings.TrimSpace(req.Body)
+	if req.Body == "" {
+		writeError(w, http.StatusBadRequest, "body is required")
+		return
+	}
+	// Locate the task so the note can be authorized against its client.
+	var found *task.Task
+	for _, t := range s.store.ListTasks() {
+		if t.ID == taskID {
+			tt := t
+			found = &tt
+			break
+		}
+	}
+	if found == nil {
+		writeError(w, http.StatusNotFound, "task not found")
+		return
+	}
+	author := "anonymous"
+	if id := identityFrom(r); id != nil {
+		if !id.CanAccessClient(found.ClientID) {
+			writeError(w, http.StatusForbidden, "not allowed to annotate this task")
+			return
+		}
+		if id.Username != "" {
+			author = id.Username
+		}
+	}
+	note := task.Note{ID: uuid.NewString(), Author: author, Kind: task.NoteUser, Body: req.Body, At: time.Now().UTC()}
+	t, ok := s.store.ApplyEvent(task.Event{Type: task.EventNote, TaskID: taskID, Note: &note, At: note.At})
+	if !ok {
+		writeError(w, http.StatusNotFound, "task not found")
 		return
 	}
 	s.hub.Broadcast("task", t)

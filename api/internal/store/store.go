@@ -76,6 +76,10 @@ func applyEventToTask(t *task.Task, e task.Event) {
 		}
 	case task.EventFailed:
 		t.Status = task.StatusFailed
+	case task.EventNote:
+		if e.Note != nil {
+			t.Notes = append(t.Notes, *e.Note)
+		}
 	case task.EventRejected:
 		t.RejectionCount++
 		if e.Status == task.StatusBlocked {

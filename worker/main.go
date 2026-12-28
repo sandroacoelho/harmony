@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/sandroacoelho/harmony/pkg/mq"
 	"github.com/sandroacoelho/harmony/pkg/task"
 	"github.com/sandroacoelho/harmony/worker/internal/runner"
@@ -141,12 +143,49 @@ func handle(b *mq.Broker, name string, capSet task.CapabilitySet, run runner.Run
 	})
 	if err != nil {
 		log.Printf("task %s failed: %v", shortID(t.ID), err)
+		workerNote(ctx, b, t.ID, name, "Run failed: "+err.Error())
 		_ = b.PublishEvent(ctx, task.Event{Type: task.EventFailed, TaskID: t.ID, Worker: name, Status: task.StatusFailed, Message: err.Error(), At: time.Now()})
 	} else {
 		log.Printf("task %s completed", shortID(t.ID))
+		workerNote(ctx, b, t.ID, name, implementationDetail(res))
 		_ = b.PublishEvent(ctx, task.Event{Type: task.EventCompleted, TaskID: t.ID, Worker: name, Status: task.StatusReview, Result: &res, At: time.Now()})
 	}
 	_ = d.Ack()
+}
+
+// workerNote publishes an implementation-detail note from the worker onto the
+// task, so it shows up in the task's thread alongside human observations.
+func workerNote(ctx context.Context, b *mq.Broker, taskID, worker, body string) {
+	if strings.TrimSpace(body) == "" {
+		return
+	}
+	note := task.Note{ID: uuid.NewString(), Author: worker, Kind: task.NoteWorker, Body: body, At: time.Now()}
+	_ = b.PublishEvent(ctx, task.Event{Type: task.EventNote, TaskID: taskID, Worker: worker, Note: &note, At: note.At})
+}
+
+// implementationDetail renders a worker's result as a readable note body.
+func implementationDetail(res task.Result) string {
+	var parts []string
+	if res.Summary != "" {
+		parts = append(parts, res.Summary)
+	}
+	if res.Branch != "" {
+		parts = append(parts, "Branch: "+res.Branch)
+	}
+	if res.PRURL != "" {
+		parts = append(parts, "PR: "+res.PRURL)
+	}
+	detail := strings.Join(parts, "\n")
+	if res.Log != "" {
+		if detail != "" {
+			detail += "\n\n"
+		}
+		detail += res.Log
+	}
+	if detail == "" {
+		detail = "Completed with no changes."
+	}
+	return detail
 }
 
 // bindingPatterns derives topic bindings from the worker's client capabilities.

@@ -36,6 +36,26 @@ type Result struct {
 	Log     string `json:"log,omitempty"`
 }
 
+// NoteKind distinguishes who wrote a note.
+type NoteKind string
+
+const (
+	// NoteUser is an observation written by a person in the UI.
+	NoteUser NoteKind = "user"
+	// NoteWorker is an implementation detail reported by a worker.
+	NoteWorker NoteKind = "worker"
+)
+
+// Note is a free-text annotation on a task: an observation from a person or an
+// implementation detail from the worker that ran it.
+type Note struct {
+	ID     string    `json:"id"`
+	Author string    `json:"author"`
+	Kind   NoteKind  `json:"kind"`
+	Body   string    `json:"body"`
+	At     time.Time `json:"at"`
+}
+
 // Task is the core unit of work. It carries explicit, self-contained
 // instructions: which harness to run, the target repository, the instruction
 // text and the capabilities a worker must have to run it.
@@ -53,6 +73,7 @@ type Task struct {
 	Status               Status       `json:"status"`
 	AssignedWorker       string       `json:"assigned_worker,omitempty"`
 	Result               *Result      `json:"result,omitempty"`
+	Notes                []Note       `json:"notes,omitempty"`
 	RejectionCount       int          `json:"rejection_count"`
 	CreatedBy            string       `json:"created_by"`
 	CreatedAt            time.Time    `json:"created_at"`

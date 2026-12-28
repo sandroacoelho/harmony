@@ -35,6 +35,19 @@ export async function createTask(input: CreateTaskInput): Promise<Task> {
   return res.json()
 }
 
+export async function addNote(taskId: string, body: string): Promise<Task> {
+  const res = await fetch(`${API_URL}/api/tasks/${encodeURIComponent(taskId)}/notes`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
+    body: JSON.stringify({ body }),
+  })
+  if (!res.ok) {
+    const b = await res.json().catch(() => ({}))
+    throw new Error(b.error ?? `addNote: ${res.status}`)
+  }
+  return res.json()
+}
+
 export async function listClients(): Promise<Client[]> {
   const res = await fetch(`${API_URL}/api/clients`, { headers: await authHeaders() })
   if (!res.ok) throw new Error(`listClients: ${res.status}`)

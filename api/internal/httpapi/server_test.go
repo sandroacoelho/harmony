@@ -27,7 +27,18 @@ func (f *fakeStore) CreateTask(t task.Task) error {
 	f.createdTasks = append(f.createdTasks, t)
 	return nil
 }
-func (f *fakeStore) ListTasks() []task.Task            { return f.tasks }
+func (f *fakeStore) ListTasks() []task.Task { return f.tasks }
+func (f *fakeStore) ApplyEvent(e task.Event) (task.Task, bool) {
+	for i := range f.tasks {
+		if f.tasks[i].ID == e.TaskID {
+			if e.Type == task.EventNote && e.Note != nil {
+				f.tasks[i].Notes = append(f.tasks[i].Notes, *e.Note)
+			}
+			return f.tasks[i], true
+		}
+	}
+	return task.Task{}, false
+}
 func (f *fakeStore) ListWorkers() []task.WorkerInfo    { return nil }
 func (f *fakeStore) CreateClient(c board.Client) error { f.clients = append(f.clients, c); return nil }
 func (f *fakeStore) ListClients() []board.Client       { return f.clients }
@@ -123,6 +134,34 @@ func TestListTasksScopedByClient(t *testing.T) {
 	_ = json.Unmarshal(rr.Body.Bytes(), &adminTasks)
 	if len(adminTasks) != 2 {
 		t.Fatalf("admin should see all tasks, got %d", len(adminTasks))
+	}
+}
+
+func TestAddTaskNote(t *testing.T) {
+	h := newTestServer()
+
+	// A member annotates a task of their own client.
+	rr := do(t, h, http.MethodPost, "/api/tasks/1/notes", "member-acme", `{"body":"Looks good"}`)
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("member note on acme task = %d, want 201", rr.Code)
+	}
+	var got task.Task
+	_ = json.Unmarshal(rr.Body.Bytes(), &got)
+	if len(got.Notes) != 1 || got.Notes[0].Body != "Looks good" || got.Notes[0].Author != "sandro" || got.Notes[0].Kind != task.NoteUser {
+		t.Fatalf("unexpected note: %+v", got.Notes)
+	}
+
+	// A member cannot annotate another client's task.
+	if rr := do(t, h, http.MethodPost, "/api/tasks/2/notes", "member-acme", `{"body":"x"}`); rr.Code != http.StatusForbidden {
+		t.Fatalf("member note on globex task = %d, want 403", rr.Code)
+	}
+	// Empty body is rejected.
+	if rr := do(t, h, http.MethodPost, "/api/tasks/1/notes", "admin", `{"body":"  "}`); rr.Code != http.StatusBadRequest {
+		t.Fatalf("empty note = %d, want 400", rr.Code)
+	}
+	// Unknown task is a 404.
+	if rr := do(t, h, http.MethodPost, "/api/tasks/nope/notes", "admin", `{"body":"x"}`); rr.Code != http.StatusNotFound {
+		t.Fatalf("note on missing task = %d, want 404", rr.Code)
 	}
 }
 

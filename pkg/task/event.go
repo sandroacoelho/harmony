@@ -13,6 +13,9 @@ const (
 	EventCompleted  EventType = "completed"
 	EventFailed     EventType = "failed"
 	EventRejected   EventType = "rejected"
+	// EventNote appends a note to a task (a worker's implementation detail, or a
+	// person's observation applied by the API).
+	EventNote EventType = "note"
 )
 
 // WorkerInfo describes a machine on the team.
@@ -35,6 +38,7 @@ type Event struct {
 	Message    string       `json:"message,omitempty"`
 	Missing    []Capability `json:"missing,omitempty"`
 	Result     *Result      `json:"result,omitempty"`
+	Note       *Note        `json:"note,omitempty"`
 	WorkerInfo *WorkerInfo  `json:"worker_info,omitempty"`
 	At         time.Time    `json:"at"`
 }
