@@ -63,9 +63,19 @@ func (h *Hub) remove(c *websocket.Conn) {
 	_ = c.Close()
 }
 
+// Progress is a single live log line from a running task, broadcast but not
+// persisted. It carries the client so it can be scoped like other payloads.
+type Progress struct {
+	TaskID   string    `json:"task_id"`
+	ClientID string    `json:"client_id"`
+	Worker   string    `json:"worker"`
+	Line     string    `json:"line"`
+	At       time.Time `json:"at"`
+}
+
 // Broadcast sends {kind, payload} to connected clients. Client-scoped payloads
-// (task, board, client) are only delivered to connections whose canSee
-// predicate admits their client.
+// (task, board, client, progress) are only delivered to connections whose
+// canSee predicate admits their client.
 func (h *Hub) Broadcast(kind string, payload any) {
 	msg, err := json.Marshal(map[string]any{"kind": kind, "payload": payload})
 	if err != nil {
@@ -84,6 +94,10 @@ func (h *Hub) Broadcast(kind string, payload any) {
 	case "client":
 		if c, ok := payload.(board.Client); ok {
 			clientID, scoped = c.ID, true
+		}
+	case "progress":
+		if p, ok := payload.(Progress); ok {
+			clientID, scoped = p.ClientID, true
 		}
 	}
 	h.mu.Lock()

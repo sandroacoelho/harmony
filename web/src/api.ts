@@ -104,6 +104,7 @@ export type WSMessage =
   | { kind: 'board'; payload: Board }
   | { kind: 'board_deleted'; payload: Board }
   | { kind: 'client'; payload: Client }
+  | { kind: 'progress'; payload: { task_id: string; client_id: string; worker: string; line: string; at: string } }
 
 // connectEvents opens the WebSocket. The token travels as a query parameter
 // because a browser WebSocket cannot set the Authorization header.
