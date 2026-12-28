@@ -56,7 +56,6 @@ export default function App() {
   const [connected, setConnected] = useState(false)
   const [taskOpen, setTaskOpen] = useState(false)
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
-  const [progress, setProgress] = useState<Record<string, string[]>>({})
   const identity = useMemo(() => identityFromUser(user), [user])
   // Guard so the sign-in redirect callback runs exactly once. React StrictMode
   // invokes effects twice in development, and exchanging the authorization code
@@ -99,25 +98,7 @@ export default function App() {
         if (msg.payload.boards) setBoards(msg.payload.boards)
         if (msg.payload.clients) setClients(msg.payload.clients)
       } else if (msg.kind === 'task') {
-        const tk = msg.payload
-        setTasks((prev) => ({ ...prev, [tk.id]: tk }))
-        // Drop live progress once the task is no longer running; the worker's
-        // completion note captures the outcome.
-        if (tk.status !== 'in_progress' && tk.status !== 'assigned') {
-          setProgress((prev) => {
-            if (!prev[tk.id]) return prev
-            const next = { ...prev }
-            delete next[tk.id]
-            return next
-          })
-        }
-      } else if (msg.kind === 'progress') {
-        const p = msg.payload
-        setProgress((prev) => {
-          const lines = prev[p.task_id] ? [...prev[p.task_id], p.line] : [p.line]
-          if (lines.length > 200) lines.splice(0, lines.length - 200)
-          return { ...prev, [p.task_id]: lines }
-        })
+        setTasks((prev) => ({ ...prev, [msg.payload.id]: msg.payload }))
       } else if (msg.kind === 'workers') {
         setWorkers(msg.payload)
       } else if (msg.kind === 'board') {
@@ -336,7 +317,6 @@ export default function App() {
           task={tasks[openTaskId]}
           clientLabel={clientName(tasks[openTaskId].client_id)}
           boardLabel={boards.find((b) => b.id === tasks[openTaskId].board_id)?.name ?? tasks[openTaskId].board_id}
-          liveProgress={progress[openTaskId] ?? []}
           onClose={() => setOpenTaskId(null)}
         />
       )}
@@ -394,19 +374,18 @@ function TaskDetailDrawer({
   task,
   clientLabel,
   boardLabel,
-  liveProgress,
   onClose,
 }: {
   task: Task
   clientLabel: string
   boardLabel: string
-  liveProgress: string[]
   onClose: () => void
 }) {
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const notes = task.notes ?? []
+  const runLog = task.run_log ?? []
   const running = task.status === 'in_progress' || task.status === 'assigned'
   const logRef = useRef<HTMLDivElement>(null)
 
@@ -421,7 +400,7 @@ function TaskDetailDrawer({
   // Keep the live log pinned to the newest line.
   useEffect(() => {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight
-  }, [liveProgress])
+  }, [runLog.length])
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -472,18 +451,18 @@ function TaskDetailDrawer({
             </div>
           )}
 
-          {(running || liveProgress.length > 0) && (
+          {(running || runLog.length > 0) && (
             <div className="detail-section">
               <h3>
                 {running ? <span className="running-dot" /> : null}
                 {running ? 'Running' : 'Last run'}
               </h3>
-              {liveProgress.length === 0 ? (
+              {runLog.length === 0 ? (
                 <p className="col-empty">Waiting for the worker to report…</p>
               ) : (
                 <div className="live-log" ref={logRef}>
-                  {liveProgress.map((line, i) => (
-                    <div key={i} className="live-line">{line}</div>
+                  {runLog.map((step, i) => (
+                    <div key={i} className="live-line">{step.line}</div>
                   ))}
                 </div>
               )}

@@ -59,6 +59,10 @@ func DefaultCatalog() ([]board.Client, []board.Board) {
 	return clients, boards
 }
 
+// maxRunLog bounds a task's persisted progress log so long runs cannot grow the
+// stored task without limit; the newest lines are kept.
+const maxRunLog = 100
+
 // applyEventToTask mutates a task from a worker event: status, assigned worker,
 // result and rejection bookkeeping. Shared by every Store implementation.
 func applyEventToTask(t *task.Task, e task.Event) {
@@ -67,8 +71,15 @@ func applyEventToTask(t *task.Task, e task.Event) {
 	case task.EventStarted:
 		t.Status = task.StatusInProgress
 		t.AssignedWorker = e.Worker
+		t.RunLog = nil // a fresh attempt starts with an empty log
 	case task.EventProgress:
 		t.Status = task.StatusInProgress
+		if e.Message != "" {
+			t.RunLog = append(t.RunLog, task.RunStep{Worker: e.Worker, Line: e.Message, At: e.At})
+			if n := len(t.RunLog); n > maxRunLog {
+				t.RunLog = append([]task.RunStep(nil), t.RunLog[n-maxRunLog:]...)
+			}
+		}
 	case task.EventCompleted:
 		t.Status = task.StatusReview
 		if e.Result != nil {

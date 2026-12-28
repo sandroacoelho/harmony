@@ -39,6 +39,38 @@ func TestApplyEventLifecycle(t *testing.T) {
 	}
 }
 
+func TestApplyEventRunLog(t *testing.T) {
+	s := NewMemory()
+	_ = s.CreateTask(task.Task{ID: "t1", Status: task.StatusQueued, CreatedAt: time.Now()})
+
+	s.ApplyEvent(task.Event{Type: task.EventStarted, TaskID: "t1", Worker: "w1"})
+	s.ApplyEvent(task.Event{Type: task.EventProgress, TaskID: "t1", Worker: "w1", Message: "step one"})
+	up, _ := s.ApplyEvent(task.Event{Type: task.EventProgress, TaskID: "t1", Worker: "w1", Message: "step two"})
+	if len(up.RunLog) != 2 || up.RunLog[0].Line != "step one" || up.RunLog[1].Line != "step two" {
+		t.Fatalf("run log: %+v", up.RunLog)
+	}
+
+	// An empty progress message is ignored.
+	up, _ = s.ApplyEvent(task.Event{Type: task.EventProgress, TaskID: "t1", Worker: "w1", Message: ""})
+	if len(up.RunLog) != 2 {
+		t.Fatalf("empty progress appended: %+v", up.RunLog)
+	}
+
+	// A fresh attempt resets the log.
+	up, _ = s.ApplyEvent(task.Event{Type: task.EventStarted, TaskID: "t1", Worker: "w2"})
+	if len(up.RunLog) != 0 {
+		t.Fatalf("restart did not reset log: %+v", up.RunLog)
+	}
+
+	// The log is bounded to the newest lines.
+	for i := 0; i < maxRunLog+10; i++ {
+		up, _ = s.ApplyEvent(task.Event{Type: task.EventProgress, TaskID: "t1", Worker: "w2", Message: "line"})
+	}
+	if len(up.RunLog) != maxRunLog {
+		t.Fatalf("run log not bounded: len=%d want=%d", len(up.RunLog), maxRunLog)
+	}
+}
+
 func TestApplyEventRejectionRequeueThenBlock(t *testing.T) {
 	s := NewMemory()
 	_ = s.CreateTask(task.Task{ID: "t1", Status: task.StatusInProgress, AssignedWorker: "w1", CreatedAt: time.Now()})

@@ -48,17 +48,9 @@ func main() {
 	go func() {
 		for e := range events {
 			if t, ok := st.ApplyEvent(e); ok {
+				// A progress event appends to the task's persisted RunLog, so the
+				// task broadcast streams the running log live and survives reload.
 				hub.Broadcast("task", t)
-				// Stream a running task's progress lines live, without persisting them.
-				if e.Type == task.EventProgress && e.Message != "" {
-					hub.Broadcast("progress", httpapi.Progress{
-						TaskID:   e.TaskID,
-						ClientID: t.ClientID,
-						Worker:   e.Worker,
-						Line:     e.Message,
-						At:       e.At,
-					})
-				}
 			}
 			if e.Type == task.EventRegistered || e.Type == task.EventHeartbeat {
 				hub.Broadcast("workers", st.ListWorkers())

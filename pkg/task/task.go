@@ -56,6 +56,15 @@ type Note struct {
 	At     time.Time `json:"at"`
 }
 
+// RunStep is a single progress line from the worker, persisted on the task so
+// the run is still visible after the fact. The log is reset at the start of
+// each attempt and bounded in length.
+type RunStep struct {
+	Worker string    `json:"worker"`
+	Line   string    `json:"line"`
+	At     time.Time `json:"at"`
+}
+
 // Task is the core unit of work. It carries explicit, self-contained
 // instructions: which harness to run, the target repository, the instruction
 // text and the capabilities a worker must have to run it.
@@ -74,6 +83,7 @@ type Task struct {
 	AssignedWorker       string       `json:"assigned_worker,omitempty"`
 	Result               *Result      `json:"result,omitempty"`
 	Notes                []Note       `json:"notes,omitempty"`
+	RunLog               []RunStep    `json:"run_log,omitempty"`
 	RejectionCount       int          `json:"rejection_count"`
 	CreatedBy            string       `json:"created_by"`
 	CreatedAt            time.Time    `json:"created_at"`
