@@ -4,6 +4,7 @@
   "displayName": "Harmony",
   "displayNameHtml": "Harmony",
   "loginTheme": "harmony",
+  "emailTheme": "harmony",
   "roles": {
     "realm": [
       { "name": "admin", "description": "Full access across clients" },
