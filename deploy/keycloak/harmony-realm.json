@@ -5,6 +5,15 @@
   "displayNameHtml": "Harmony",
   "loginTheme": "harmony",
   "emailTheme": "harmony",
+  "smtpServer": {
+    "host": "mailhog",
+    "port": "1025",
+    "from": "no-reply@harmony.local",
+    "fromDisplayName": "Harmony",
+    "ssl": "false",
+    "starttls": "false",
+    "auth": "false"
+  },
   "roles": {
     "realm": [
       { "name": "admin", "description": "Full access across clients" },

@@ -112,6 +112,15 @@ services:
       # Harmony-branded login theme (referenced by the realm's loginTheme).
       - ./keycloak-themes:/opt/keycloak/themes:ro
 
+  # Captures every outgoing email (Keycloak SMTP points here) and serves a web
+  # inbox at http://localhost:8025 — dev only, nothing leaves the machine.
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    profiles: ["full"]
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
   openbao:
     image: ghcr.io/openbao/openbao:2.1
     profiles: ["full"]
