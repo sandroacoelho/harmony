@@ -101,6 +101,41 @@ func TestWorkerRegisterAndHeartbeat(t *testing.T) {
 	}
 }
 
+func TestSweepWorkersMarksOffline(t *testing.T) {
+	s := NewMemory()
+	now := time.Now()
+	s.ApplyEvent(task.Event{Type: task.EventRegistered, Worker: "w1", WorkerInfo: &task.WorkerInfo{Name: "w1"}, At: now})
+
+	if ws := s.ListWorkers(); !ws[0].Online || !ws[0].LastSeen.Equal(now) {
+		t.Fatalf("register should mark worker online with last-seen: %+v", ws)
+	}
+
+	// Still within the window: no change.
+	if s.SweepWorkers(35*time.Second, now.Add(20*time.Second)) {
+		t.Fatalf("worker within window should stay online")
+	}
+	if ws := s.ListWorkers(); !ws[0].Online {
+		t.Fatalf("worker should still be online: %+v", ws)
+	}
+
+	// Past the window: swept offline, and reported as changed once.
+	if !s.SweepWorkers(35*time.Second, now.Add(40*time.Second)) {
+		t.Fatalf("stale worker should be swept offline")
+	}
+	if ws := s.ListWorkers(); ws[0].Online {
+		t.Fatalf("worker should be offline after sweep: %+v", ws)
+	}
+	if s.SweepWorkers(35*time.Second, now.Add(90*time.Second)) {
+		t.Fatalf("already-offline worker should not report a change")
+	}
+
+	// A fresh heartbeat brings it back online.
+	s.ApplyEvent(task.Event{Type: task.EventHeartbeat, Worker: "w1", WorkerInfo: &task.WorkerInfo{}, At: now.Add(95 * time.Second)})
+	if ws := s.ListWorkers(); !ws[0].Online {
+		t.Fatalf("heartbeat should bring worker back online: %+v", ws)
+	}
+}
+
 func TestCatalogCreateAndUpsert(t *testing.T) {
 	s := NewMemory()
 	_ = s.CreateClient(board.Client{ID: "acme", Name: "Acme"})

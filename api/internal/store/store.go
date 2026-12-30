@@ -16,6 +16,7 @@ type Store interface {
 	CreateTask(task.Task) error
 	ListTasks() []task.Task
 	ListWorkers() []task.WorkerInfo
+	SweepWorkers(ttl time.Duration, now time.Time) bool
 	ApplyEvent(task.Event) (task.Task, bool)
 
 	CreateClient(board.Client) error
@@ -108,7 +109,11 @@ func applyWorkerEvent(workers map[string]task.WorkerInfo, e task.Event) {
 	switch e.Type {
 	case task.EventRegistered:
 		if e.WorkerInfo != nil {
-			workers[e.Worker] = *e.WorkerInfo
+			w := *e.WorkerInfo
+			w.Name = e.Worker
+			w.Online = true
+			w.LastSeen = e.At
+			workers[e.Worker] = w
 		}
 	case task.EventHeartbeat:
 		w, ok := workers[e.Worker]
@@ -119,8 +124,24 @@ func applyWorkerEvent(workers map[string]task.WorkerInfo, e task.Event) {
 			w.Busy = e.WorkerInfo.Busy
 		}
 		w.Name = e.Worker
+		w.Online = true
+		w.LastSeen = e.At
 		workers[e.Worker] = w
 	}
+}
+
+// sweepWorkers marks any online worker that has not reported within ttl as
+// offline, and reports whether anything changed. The caller holds the lock.
+func sweepWorkers(workers map[string]task.WorkerInfo, ttl time.Duration, now time.Time) bool {
+	changed := false
+	for name, w := range workers {
+		if w.Online && now.Sub(w.LastSeen) > ttl {
+			w.Online = false
+			workers[name] = w
+			changed = true
+		}
+	}
+	return changed
 }
 
 // MemoryStore is a concurrency-safe in-memory store of tasks and workers.
@@ -225,6 +246,14 @@ func (s *MemoryStore) ListWorkers() []task.WorkerInfo {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
+}
+
+// SweepWorkers marks machines that have gone quiet past ttl as offline,
+// returning true when at least one changed so the caller can broadcast.
+func (s *MemoryStore) SweepWorkers(ttl time.Duration, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return sweepWorkers(s.workers, ttl, now)
 }
 
 // ApplyEvent mutates state from a worker event and returns the updated task

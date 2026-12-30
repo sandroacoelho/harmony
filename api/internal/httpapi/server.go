@@ -28,6 +28,7 @@ type Store interface {
 	ListTasks() []task.Task
 	ApplyEvent(task.Event) (task.Task, bool)
 	ListWorkers() []task.WorkerInfo
+	SweepWorkers(ttl time.Duration, now time.Time) bool
 	CreateClient(board.Client) error
 	ListClients() []board.Client
 	CreateBoard(board.Board) error

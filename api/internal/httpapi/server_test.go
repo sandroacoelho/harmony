@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sandroacoelho/harmony/api/internal/auth"
 	"github.com/sandroacoelho/harmony/api/internal/httpapi"
@@ -40,6 +41,7 @@ func (f *fakeStore) ApplyEvent(e task.Event) (task.Task, bool) {
 	return task.Task{}, false
 }
 func (f *fakeStore) ListWorkers() []task.WorkerInfo    { return nil }
+func (f *fakeStore) SweepWorkers(time.Duration, time.Time) bool { return false }
 func (f *fakeStore) CreateClient(c board.Client) error { f.clients = append(f.clients, c); return nil }
 func (f *fakeStore) ListClients() []board.Client       { return f.clients }
 func (f *fakeStore) CreateBoard(b board.Board) error {

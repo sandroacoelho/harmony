@@ -8,6 +8,7 @@ import (
 	"log"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -202,6 +203,14 @@ func (s *PostgresStore) ListWorkers() []task.WorkerInfo {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
+}
+
+// SweepWorkers marks machines that have gone quiet past ttl as offline,
+// returning true when at least one changed so the caller can broadcast.
+func (s *PostgresStore) SweepWorkers(ttl time.Duration, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return sweepWorkers(s.workers, ttl, now)
 }
 
 // ApplyEvent records a worker event (in memory) and, for a task event, updates

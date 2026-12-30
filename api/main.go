@@ -58,6 +58,20 @@ func main() {
 		}
 	}()
 
+	// Workers heartbeat every 10s; mark a machine offline once it has missed a
+	// few in a row, and broadcast so the fleet view reflects it without a task
+	// event to piggyback on.
+	go func() {
+		const staleAfter = 35 * time.Second
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			if st.SweepWorkers(staleAfter, time.Now()) {
+				hub.Broadcast("workers", st.ListWorkers())
+			}
+		}
+	}()
+
 	var verifier httpapi.TokenVerifier
 	if issuer := env("HARMONY_OIDC_ISSUER", ""); issuer != "" {
 		verifier = mustVerifier(issuer, env("HARMONY_OIDC_DISCOVERY_URL", ""))

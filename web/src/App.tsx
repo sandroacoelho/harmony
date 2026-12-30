@@ -57,6 +57,13 @@ export default function App() {
   const [taskOpen, setTaskOpen] = useState(false)
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
   const identity = useMemo(() => identityFromUser(user), [user])
+  // Re-render periodically so the fleet's relative "last seen" times keep ticking
+  // even when no worker events are arriving (e.g. the whole fleet is offline).
+  const [, setClock] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => setClock((c) => c + 1), 15000)
+    return () => clearInterval(id)
+  }, [])
   // Guard so the sign-in redirect callback runs exactly once. React StrictMode
   // invokes effects twice in development, and exchanging the authorization code
   // a second time fails ("code not valid"); the ref persists across the remount.
@@ -248,9 +255,9 @@ export default function App() {
           </div>
           {workers.length === 0 && <p className="empty">No machines have joined yet.</p>}
           {workers.map((w) => (
-            <div key={w.name} className="worker">
+            <div key={w.name} className={`worker${w.online ? '' : ' offline'}`}>
               <div className="worker-head">
-                <span className={w.busy ? 'status-dot busy' : 'status-dot idle'} />
+                <span className={`status-dot ${w.online ? (w.busy ? 'busy' : 'idle') : 'offline'}`} />
                 <strong>{w.name}</strong>
                 <span className="meta">
                   {w.os}/{w.arch}
@@ -262,6 +269,14 @@ export default function App() {
                     {c.kind}={c.value}
                   </span>
                 ))}
+              </div>
+              <div className="worker-foot">
+                <span className={`wstate ${w.online ? (w.busy ? 'busy' : 'online') : 'offline'}`}>
+                  {w.online ? (w.busy ? 'Busy' : 'Online') : 'Offline'}
+                </span>
+                <span className="seen">
+                  {w.online ? 'active' : 'last seen'} {timeAgo(w.last_seen)}
+                </span>
               </div>
             </div>
           ))}
@@ -368,6 +383,21 @@ function formatTime(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
   return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+// Coarse "time since" for the fleet view — enough to tell at a glance how long
+// ago a machine last reported.
+function timeAgo(iso: string): string {
+  const then = new Date(iso).getTime()
+  if (Number.isNaN(then)) return ''
+  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
+  if (secs < 10) return 'just now'
+  if (secs < 60) return `${secs}s ago`
+  const mins = Math.round(secs / 60)
+  if (mins < 60) return `${mins}m ago`
+  const hrs = Math.round(mins / 60)
+  if (hrs < 24) return `${hrs}h ago`
+  return `${Math.round(hrs / 24)}d ago`
 }
 
 function TaskDetailDrawer({

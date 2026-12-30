@@ -25,6 +25,10 @@ type WorkerInfo struct {
 	Arch         string       `json:"arch"`
 	Capabilities []Capability `json:"capabilities"`
 	Busy         bool         `json:"busy"`
+	// Online is false once a machine has missed heartbeats past the orchestrator's
+	// grace window; LastSeen is the timestamp of its most recent register/heartbeat.
+	Online   bool      `json:"online"`
+	LastSeen time.Time `json:"last_seen"`
 }
 
 // Event is a message a worker sends back to the orchestrator. Every event

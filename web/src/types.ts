@@ -69,6 +69,8 @@ export interface WorkerInfo {
   arch: string
   capabilities: Capability[]
   busy: boolean
+  online: boolean
+  last_seen: string
 }
 
 export type BoardType = 'kanban' | 'scrum'

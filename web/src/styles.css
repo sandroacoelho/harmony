@@ -221,6 +221,20 @@ button { font-family: inherit; }
 .status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .status-dot.idle { background: var(--st-done); }
 .status-dot.busy { background: var(--gold); box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.18); }
+.status-dot.offline { background: var(--ink-3); opacity: 0.5; }
+
+.worker.offline { opacity: 0.62; }
+.worker.offline .meta { color: var(--ink-3); }
+
+.worker-foot {
+  display: flex; align-items: baseline; gap: 7px;
+  margin-top: 9px; font-size: 11px;
+}
+.worker-foot .wstate { font-weight: 600; letter-spacing: 0.01em; }
+.worker-foot .wstate.online { color: var(--st-done); }
+.worker-foot .wstate.busy { color: var(--gold-deep); }
+.worker-foot .wstate.offline { color: var(--st-blocked); }
+.worker-foot .seen { color: var(--ink-3); font-family: var(--font-mono); font-size: 10.5px; }
 .caps { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
 .cap {
   font-family: var(--font-mono);
