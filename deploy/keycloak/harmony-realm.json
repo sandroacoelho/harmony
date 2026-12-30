@@ -5,6 +5,7 @@
   "displayNameHtml": "Harmony",
   "loginTheme": "harmony",
   "emailTheme": "harmony",
+  "accountTheme": "harmony",
   "smtpServer": {
     "host": "mailhog",
     "port": "1025",
@@ -70,7 +71,7 @@
       "credentials": [
         { "type": "password", "value": "harmony", "temporary": false }
       ],
-      "realmRoles": ["member"]
+      "realmRoles": ["default-roles-harmony", "member"]
     },
     {
       "username": "maria",
@@ -82,7 +83,7 @@
       "credentials": [
         { "type": "password", "value": "harmony", "temporary": false }
       ],
-      "realmRoles": ["admin"]
+      "realmRoles": ["default-roles-harmony", "admin"]
     }
   ]
 }

@@ -1,0 +1,150 @@
+/* Harmony account console — rebrands the keycloak.v3 PatternFly 5 app to match
+   the app's cool-paper + gold identity. Works by overriding PatternFly's global
+   design tokens (so most components follow) plus a few component specifics for
+   the masthead, logo, buttons and cards. Loaded after the compiled stylesheet. */
+
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap');
+
+:root {
+  --paper: #f4f4f1;
+  --surface: #ffffff;
+  --ink: #1b1a15;
+  --ink-2: #5e5c52;
+  --ink-3: #8e8b7d;
+  --line: #e7e5dd;
+  --line-2: #d6d3c7;
+  --gold: #c9a227;
+  --gold-bright: #e6c64e;
+  --gold-deep: #86690f;
+  --gold-wash: #fbf4da;
+  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-ui: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  /* ---- PatternFly global tokens ---- */
+  --pf-v5-global--primary-color--100: var(--gold);
+  --pf-v5-global--primary-color--200: var(--gold-deep);
+  --pf-v5-global--active-color--100: var(--gold);
+  --pf-v5-global--active-color--400: var(--gold-deep);
+  --pf-v5-global--link--Color: var(--gold-deep);
+  --pf-v5-global--link--Color--hover: var(--ink);
+  --pf-v5-global--FontFamily--text: var(--font-ui);
+  --pf-v5-global--FontFamily--heading: var(--font-display);
+  --pf-v5-global--FontFamily--sans-serif: var(--font-ui);
+  --pf-v5-global--BorderRadius--sm: 9px;
+  --pf-v5-global--BorderRadius--lg: 14px;
+  --pf-v5-global--BackgroundColor--200: var(--paper);
+}
+
+body { font-family: var(--font-ui); color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+/* ---- Page surfaces: cool paper ---- */
+.pf-v5-c-page,
+.pf-v5-c-page__main,
+.pf-v5-c-page__main-section,
+.pf-v5-c-page__sidebar {
+  background-color: var(--paper);
+}
+.pf-v5-c-page__sidebar { border-right: 1px solid var(--line); }
+
+/* ---- Masthead: flip from dark to light paper ---- */
+.pf-v5-c-masthead {
+  --pf-v5-c-masthead--BackgroundColor: var(--surface);
+  --pf-v5-global--Color--100: var(--ink);
+  --pf-v5-global--Color--200: var(--ink-2);
+  --pf-v5-global--link--Color: var(--ink);
+  --pf-v5-global--link--Color--hover: var(--gold-deep);
+  --pf-v5-global--BorderColor--100: var(--line);
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+}
+.pf-v5-c-masthead a,
+.pf-v5-c-masthead .pf-v5-c-button.pf-m-link,
+.pf-v5-c-masthead .pf-v5-c-menu-toggle {
+  color: var(--ink);
+}
+.pf-v5-c-masthead .pf-v5-c-button.pf-m-link:hover,
+.pf-v5-c-masthead .pf-v5-c-menu-toggle:hover { color: var(--gold-deep); }
+
+/* ---- Brand: Harmony mark + wordmark ---- */
+.pf-v5-c-masthead__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  text-decoration: none;
+}
+.pf-v5-c-masthead__brand img,
+.pf-v5-c-brand { height: 34px; width: auto; }
+.pf-v5-c-masthead__brand::after {
+  content: "Harmony";
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+/* ---- Headings ---- */
+.pf-v5-c-title,
+h1, h2, h3 { font-family: var(--font-display); color: var(--ink); }
+
+/* ---- Cards ---- */
+.pf-v5-c-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(27, 26, 21, 0.04), 0 14px 34px -14px rgba(27, 26, 21, 0.12);
+}
+
+/* ---- Primary button ---- */
+.pf-v5-c-button.pf-m-primary {
+  --pf-v5-c-button--m-primary--BackgroundColor: var(--gold);
+  --pf-v5-c-button--m-primary--Color: var(--ink);
+  --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--gold-bright);
+  --pf-v5-c-button--m-primary--active--BackgroundColor: var(--gold-bright);
+  --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--gold-bright);
+  border: 1px solid var(--gold-deep);
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+/* ---- Secondary / link buttons ---- */
+.pf-v5-c-button.pf-m-secondary {
+  --pf-v5-c-button--m-secondary--Color: var(--ink);
+  --pf-v5-c-button--m-secondary--BorderColor: var(--line-2);
+  --pf-v5-c-button--m-secondary--hover--BorderColor: var(--gold);
+  --pf-v5-c-button--m-secondary--hover--Color: var(--gold-deep);
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+/* ---- Form fields: gold focus ---- */
+.pf-v5-c-form-control {
+  --pf-v5-c-form-control--BorderColor: var(--line-2);
+  --pf-v5-c-form-control--focus--BorderBottomColor: var(--gold);
+  --pf-v5-c-form-control--focus--BorderBottomWidth: 2px;
+  border-radius: 9px;
+}
+.pf-v5-c-form-control:focus-within {
+  box-shadow: 0 0 0 3px var(--gold-wash);
+}
+
+/* ---- Side nav: the console ships white nav text (built for a dark rail);
+   recolor it for the light paper sidebar and mark the current item in gold ---- */
+.pf-v5-c-nav {
+  --pf-v5-c-nav__link--Color: var(--ink-2);
+  --pf-v5-c-nav__link--hover--Color: var(--ink);
+  --pf-v5-c-nav__link--focus--Color: var(--ink);
+  --pf-v5-c-nav__link--active--Color: var(--ink);
+  --pf-v5-c-nav__link--m-current--Color: var(--ink);
+  --pf-v5-c-nav__link--m-current--BackgroundColor: var(--gold-wash);
+  --pf-v5-c-nav__link--hover--BackgroundColor: var(--gold-wash);
+  --pf-v5-c-nav__link--focus--BackgroundColor: var(--gold-wash);
+  --pf-v5-c-nav__link--m-current--after--BorderColor: var(--gold);
+}
+.pf-v5-c-nav__link { color: var(--ink-2); }
+.pf-v5-c-nav__link.pf-m-current {
+  color: var(--ink);
+  background-color: var(--gold-wash);
+}
+
+/* ---- Tabs / switches pick up the gold active color via tokens above ---- */
+.pf-v5-c-switch { --pf-v5-c-switch--checked__input--BackgroundColor: var(--gold); }
